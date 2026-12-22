@@ -1,0 +1,58 @@
+# Fetch real market data, build and deploy to GitHub Pages.
+# Runs: on push to main, by hand, and every weekday after the US close (PLAN D-016 ~ D-018).
+# One-time setup: repo Settings → Pages → Source: "GitHub Actions". No API keys needed.
+# Optional: add a repo secret TWELVEDATA_KEY to use Twelve Data instead of Yahoo for prices.
+name: Daily data + deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # 22:15 UTC Mon–Fri ≈ 17:15 New York in winter / 18:15 in summer, after the 16:00 close.
+    - cron: '15 22 * * 1-5'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Fetch daily snapshot
+        # Non-fatal: if the data sources fail, the site still deploys and falls back to mock data (D-017).
+        continue-on-error: true
+        run: npm run fetch-data
+        env:
+          TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+      - run: npm run build
+        env:
+          # Browser-side live refresh is optional; VITE_ keys become public in the bundle (D-010).
+          VITE_TWELVEDATA_KEY: ${{ secrets.VITE_TWELVEDATA_KEY }}
+          VITE_FINNHUB_KEY: ${{ secrets.VITE_FINNHUB_KEY }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
