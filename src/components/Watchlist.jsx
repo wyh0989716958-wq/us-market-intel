@@ -3,26 +3,30 @@ import { groupByTicker } from '../config/universe.js';
 import { QUADRANTS, PERIODS, periodReturn } from '../quant/indicators.js';
 import { fmtNum } from '../lib/format.js';
 import { WATCHABLE, watchableBySym, sectorOf, newsMatchesWatchlist } from '../lib/watchlist.js';
+import { STATES } from '../lib/intel.js';
 import { Panel, Pct } from './ui.jsx';
 
 const P = Object.fromEntries(PERIODS.map((p) => [p.key, p]));
 
 /** V3: personal watchlist with price, returns, sector RRG state and related-news count. */
-export default function Watchlist({ watch, snapshot, groups, onSelect, onShowNews, className = '' }) {
+export default function Watchlist({ watch, snapshot, news, intel, onOpenStock, groups, onSelect, onShowNews, className = '' }) {
   const [input, setInput] = useState('');
   const [error, setError] = useState(null);
   const groupMap = useMemo(() => Object.fromEntries(groups.map((g) => [g.ticker, g])), [groups]);
 
   const rows = watch.list.map((sym) => {
     const meta = watchableBySym[sym];
-    const st = snapshot.stocks[sym];
+    const x = intel?.stocks[sym];
+    const st = snapshot.stocks[sym] ?? (x && { name: x.name, price: x.price, chg1d: x.r1, chg1w: x.r5, chg1m: x.r21 });
     const bars = snapshot.series[sym];
     const ret = (k) => (st ? st[{ '1D': 'chg1d', '1W': 'chg1w', '1M': 'chg1m' }[k]] : bars ? periodReturn(bars, P[k]) : null);
-    const sector = sectorOf(sym);
-    const newsCount = snapshot.news.filter((n) => n.tickers.includes(sym) || (meta.kind !== 'stock' && n.sectors.includes(sym))).length;
+    const sector = sectorOf(sym) ?? x?.etf;
+    const newsCount = news.filter((n) => n.tickers.includes(sym) || (meta && meta.kind !== 'stock' && n.sectors.includes(sym))).length;
     return {
       sym,
-      name: st?.name ?? meta.name,
+      name: st?.name ?? meta?.name ?? '目前沒有資料',
+      industry: x && intel.industries[x.ind],
+      hasDetail: Boolean(x),
       price: st?.price ?? bars?.[bars.length - 1]?.close,
       r1d: ret('1D'),
       r1w: ret('1W'),
@@ -39,7 +43,7 @@ export default function Watchlist({ watch, snapshot, groups, onSelect, onShowNew
     if (!err) setInput('');
   };
 
-  const related = useMemo(() => snapshot.news.filter((n) => newsMatchesWatchlist(n, watch.set)).length, [snapshot.news, watch.set]);
+  const related = useMemo(() => news.filter((n) => newsMatchesWatchlist(n, watch.set)).length, [news, watch.set]);
 
   return (
     <Panel
@@ -86,11 +90,19 @@ export default function Watchlist({ watch, snapshot, groups, onSelect, onShowNew
               <li key={r.sym} className="group flex items-center gap-2 py-1.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="font-semibold text-white">{r.sym}</span>
+                    {r.hasDetail ? (
+                      <button onClick={() => onOpenStock(r.sym)} className="font-semibold text-white underline decoration-line-strong underline-offset-4 hover:decoration-accent">{r.sym}</button>
+                    ) : (
+                      <span className="font-semibold text-white">{r.sym}</span>
+                    )}
                     <span className="truncate text-[11px] text-muted">{r.name}</span>
                   </div>
                   <div className="flex items-center gap-1.5 text-[11px]">
-                    {r.sectorGroup && (
+                    {r.industry ? (
+                      <button onClick={() => onOpenStock(r.sym)} className="truncate rounded px-1 hover:bg-ink-800" style={{ color: STATES[r.industry.state].color }}>
+                        ● {r.industry.name} · {STATES[r.industry.state].label}
+                      </button>
+                    ) : r.sectorGroup && (
                       <button
                         onClick={() => onSelect(r.sectorGroup.ticker)}
                         className="truncate rounded px-1 hover:bg-ink-800"
@@ -100,18 +112,18 @@ export default function Watchlist({ watch, snapshot, groups, onSelect, onShowNew
                         ● {r.sectorGroup.name} · {q.label}
                       </button>
                     )}
-                    {r.newsCount > 0 && <span className="text-muted">新聞 {r.newsCount}</span>}
+                    {r.newsCount > 0 && <span className="shrink-0 whitespace-nowrap text-muted">新聞 {r.newsCount}</span>}
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="num text-xs text-fg">{fmtNum(r.price)}</div>
                   <Pct value={r.r1d} className="text-xs" />
                 </div>
-                <div className="hidden w-14 text-right text-[11px] sm:block">
+                <div className="hidden w-14 text-right text-[11px] sm:block lg:hidden 2xl:block">
                   <div className="text-muted">1週</div>
                   <Pct value={r.r1w} digits={1} />
                 </div>
-                <div className="hidden w-14 text-right text-[11px] sm:block">
+                <div className="hidden w-14 text-right text-[11px] sm:block lg:hidden 2xl:block">
                   <div className="text-muted">1月</div>
                   <Pct value={r.r1m} digits={1} />
                 </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMarketData } from './hooks/useMarketData.js';
 import { SettingsProvider } from './lib/settings.jsx';
 import { useWatchlist } from './lib/watchlist.js';
@@ -12,19 +12,25 @@ import Insights from './components/Insights.jsx';
 import Watchlist from './components/Watchlist.jsx';
 import SourcePanel from './components/SourcePanel.jsx';
 import SectorDrawer from './components/SectorDrawer.jsx';
+import Radar from './components/Radar.jsx';
+import StockDrawer from './components/StockDrawer.jsx';
+import { mergeNews } from './lib/intel.js';
+import { Seg } from './components/ui.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-// Mobile bottom navigation (QA B-01). On ≥lg every section is visible at once.
+// Mobile bottom navigation (QA B-01). On ≥lg the first, second and last are main views switched at the
+// top; watchlist and news are always visible on the right.
 const TABS = [
+  { key: 'radar', label: '雷達', icon: 'M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5' },
   { key: 'rotation', label: '輪轉', icon: 'M4 12a8 8 0 1 0 8-8M12 4v4M4 12H8' },
-  { key: 'rank', label: '排行', icon: 'M5 20V10M12 20V4M19 20v-7' },
-  { key: 'heat', label: '熱力圖', icon: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z' },
   { key: 'watch', label: '自選', icon: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z' },
   { key: 'news', label: '新聞', icon: 'M5 5h14v14H5zM8 9h8M8 13h8M8 17h5' },
+  { key: 'more', label: '更多', icon: 'M5 20V10M12 20V4M19 20v-7' },
 ];
+const VIEWS = [['radar', '資金雷達'], ['rotation', '板塊輪動'], ['more', '排行與熱力圖']];
 
 const TOAST = {
-  snapshot: (d) => `已載入最新收盤快照（資料日 ${d}）`,
+  snapshot: (d) => `已載入最近一次自動更新的資料（資料日 ${d}）`,
   mock: () => '找不到每日快照，顯示模擬數據。執行 npm run fetch-data 即可產生真實數據。',
   live: () => '已從即時 API 更新',
   busy: () => '更新進行中…',
@@ -39,13 +45,16 @@ export default function App() {
 }
 
 function Dashboard() {
-  const { snapshot, analysis, ready, loading, progress, refresh } = useMarketData();
-  const watch = useWatchlist();
+  const { snapshot, intel, analysis, ready, loading, progress, refresh } = useMarketData();
+  const watch = useWatchlist(intel);
+  const [stock, setStock] = useState(null);
+  const news = useMemo(() => mergeNews(snapshot.news, snapshot.sources.news === 'mock' ? null : intel, watch.set), [snapshot.news, snapshot.sources.news, intel, watch.set]);
   const [showSource, setShowSource] = useState(false);
   const [selected, setSelected] = useState(null);
   const [newsSector, setNewsSector] = useState(null);
   const [watchOnly, setWatchOnly] = useState(false);
-  const [tab, setTab] = useState('rotation');
+  const [tab, setTab] = useState('radar');
+  const [view, setView] = useState('radar'); // desktop main view; follows the mobile tab
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
@@ -62,6 +71,7 @@ function Dashboard() {
 
   const goTab = useCallback((key) => {
     setTab(key);
+    if (VIEWS.some(([v]) => v === key)) setView(key);
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -80,7 +90,8 @@ function Dashboard() {
     goTab('news');
   }, [goTab]);
 
-  const show = (key) => (tab === key ? 'flex' : 'hidden lg:flex');
+  const main = (key) => `${tab === key ? 'flex' : 'hidden'} ${view === key ? 'lg:flex' : 'lg:hidden'}`;
+  const side = (key) => (tab === key ? 'flex' : 'hidden lg:flex');
   const selectedGroup = analysis.groups.find((g) => g.ticker === selected);
 
   if (!ready) {
@@ -118,25 +129,32 @@ function Dashboard() {
       ) : (
         <main className="mx-auto grid max-w-[1680px] grid-cols-1 gap-4 p-3 sm:p-4 lg:grid-cols-12">
           <div className="flex min-w-0 flex-col gap-4 lg:col-span-8 xl:col-span-9">
-            <div className={`${show('rotation')} flex-col gap-4`}>
+            <div className="hidden lg:flex">
+              <Seg label="主要畫面" value={view} onChange={goTab} options={VIEWS} />
+            </div>
+            <div className={`${main('radar')} min-w-0 flex-col gap-4`}>
+              <ErrorBoundary name="資金雷達">
+                <Radar intel={intel} watch={watch} onOpenStock={setStock} />
+              </ErrorBoundary>
+            </div>
+            <div className={`${main('rotation')} min-w-0 flex-col gap-4`}>
+              <div className="grid min-w-0 items-start gap-4 xl:grid-cols-5">
+                <div className="min-w-0 xl:col-span-2">
               <ErrorBoundary name="輪轉摘要">
                 <Insights insights={analysis.insights} groups={analysis.groups} onSelect={setSelected} />
               </ErrorBoundary>
-            </div>
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-              <div className={`${show('rotation')} min-w-0 flex-col xl:col-span-3`}>
-                <ErrorBoundary name="RRG">
-                  <RRGChart groups={analysis.groups} onSelect={setSelected} />
-                </ErrorBoundary>
-              </div>
-              {/* h-0 + min-h-full: the table takes the RRG's height and scrolls inside it (QA B-04) */}
-              <div className={`${show('rank')} min-w-0 flex-col xl:col-span-2 xl:h-0 xl:min-h-full`}>
-                <ErrorBoundary name="排行">
-                  <RankingTable groups={analysis.groups} onSelect={setSelected} className="h-full" />
-                </ErrorBoundary>
+                </div>
+                <div className="min-w-0 xl:col-span-3">
+              <ErrorBoundary name="RRG">
+                <RRGChart groups={analysis.groups} onSelect={setSelected} />
+              </ErrorBoundary>
+                </div>
               </div>
             </div>
-            <div className={`${show('heat')} flex-col`}>
+            <div className={`${main('more')} min-w-0 flex-col gap-4`}>
+              <ErrorBoundary name="排行">
+                <RankingTable groups={analysis.groups} onSelect={setSelected} />
+              </ErrorBoundary>
               <ErrorBoundary name="熱力圖">
                 <Heatmap stocks={snapshot.stocks} groups={analysis.groups} onSelect={setSelected} watchSet={watch.set} />
               </ErrorBoundary>
@@ -145,11 +163,14 @@ function Dashboard() {
 
           {/* Right column: watchlist on top, news fills the rest; sticky on desktop. */}
           <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:col-span-4 lg:h-[calc(100vh-7.5rem)] lg:self-start xl:col-span-3">
-            <div className={`${show('watch')} min-h-0 flex-col lg:max-h-[38%] lg:shrink-0`}>
+            <div className={`${side('watch')} min-h-0 flex-col lg:max-h-[38%] lg:shrink-0`}>
               <ErrorBoundary name="自選股">
                 <Watchlist
                   watch={watch}
                   snapshot={snapshot}
+                  news={news}
+                  intel={intel}
+                  onOpenStock={setStock}
                   groups={analysis.groups}
                   onSelect={setSelected}
                   onShowNews={showWatchNews}
@@ -157,10 +178,11 @@ function Dashboard() {
                 />
               </ErrorBoundary>
             </div>
-            <div className={`${show('news')} min-h-0 flex-1 flex-col`}>
+            <div className={`${side('news')} min-h-0 flex-1 flex-col`}>
               <ErrorBoundary name="新聞">
                 <NewsFeed
-                  news={snapshot.news}
+                  news={news}
+                  intel={intel}
                   sector={newsSector}
                   onSectorChange={setNewsSector}
                   watchOnly={watchOnly}
@@ -197,12 +219,13 @@ function Dashboard() {
         </div>
       )}
 
-      {showSource && <SourcePanel snapshot={snapshot} onClose={() => setShowSource(false)} />}
+      {showSource && <SourcePanel snapshot={snapshot} intel={intel} onClose={() => setShowSource(false)} />}
+      {stock && intel?.stocks[stock] && <StockDrawer sym={stock} intel={intel} watch={watch} onClose={() => setStock(null)} />}
       {selectedGroup && (
         <SectorDrawer
           group={selectedGroup}
           stocks={snapshot.stocks}
-          news={snapshot.news}
+          news={news}
           benchReturns={analysis.benchReturns}
           onClose={() => setSelected(null)}
           onFilterNews={filterNews}

@@ -1,10 +1,10 @@
 import { KEYS } from '../services/dataProvider.js';
 
-const LABEL = { live: 'LIVE 即時', snapshot: '真實（每日收盤快照）', cache: '快取', mock: '模擬' };
+const LABEL = { live: 'LIVE 即時', snapshot: '真實（每日快照）', cache: '快取', mock: '模擬' };
 const PROVIDER = { yahoo: 'Yahoo Finance（免金鑰）', twelvedata: 'Twelve Data' };
 const SECTION = { prices: '行情（日 K）', stocks: '熱力圖成分股', news: '新聞' };
 
-export default function SourcePanel({ snapshot, onClose }) {
+export default function SourcePanel({ snapshot, intel, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
@@ -21,6 +21,10 @@ export default function SourcePanel({ snapshot, onClose }) {
                 <td className="text-right font-medium">{LABEL[v]}</td>
               </tr>
             ))}
+            <tr className="border-t border-line">
+              <td className="py-2 text-muted">資金雷達與好公司</td>
+              <td className="text-right font-medium">{intel ? `真實（${Object.keys(intel.stocks).length} 檔，${intel.date}）` : '暫無資料'}</td>
+            </tr>
           </tbody>
         </table>
 
@@ -32,7 +36,7 @@ export default function SourcePanel({ snapshot, onClose }) {
 
         {snapshot.provider && (
           <p className="mb-3 text-xs text-muted">
-            快照產生時間：<span className="num text-fg">{new Date(snapshot.asOf).toLocaleString('zh-TW', { hour12: false })}</span>　行情來源：{PROVIDER[snapshot.provider] ?? snapshot.provider}　新聞：Yahoo Finance、CNBC RSS
+            快照產生時間：<span className="num text-fg">{new Date(snapshot.asOf).toLocaleString('zh-TW', { hour12: false })}</span>　行情來源：{PROVIDER[snapshot.provider] ?? snapshot.provider}　新聞：Yahoo Finance、CNBC RSS　股票名單：Nasdaq　產業與財報：Yahoo Finance
           </p>
         )}
 

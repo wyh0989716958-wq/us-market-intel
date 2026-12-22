@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getInitialSnapshot, refreshLive, buildMockSnapshot, hasLiveKeys, loadDailySnapshot } from '../services/dataProvider.js';
+import { getInitialSnapshot, refreshLive, buildMockSnapshot, hasLiveKeys, loadDailySnapshot, loadMarketIntel } from '../services/dataProvider.js';
 import { analyze } from '../quant/analytics.js';
 
 export function useMarketData() {
   const [snapshot, setSnapshot] = useState(() => getInitialSnapshot());
+  const [intel, setIntel] = useState(null); // V4 market-wide data, null when unavailable
   // V3: hold the first paint until the daily snapshot has been tried, so the page never
   // flashes mock numbers before switching to real ones.
   const [ready, setReady] = useState(false);
@@ -34,8 +35,9 @@ export function useMarketData() {
       return 'live';
     }
     setLoading(true);
-    const daily = await loadDailySnapshot();
+    const [daily, market] = await Promise.all([loadDailySnapshot(), loadMarketIntel()]);
     setLoading(false);
+    setIntel(market);
     setSnapshot(daily ?? buildMockSnapshot());
     return daily ? 'snapshot' : 'mock';
   }, [runLive]);
@@ -43,8 +45,9 @@ export function useMarketData() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const daily = await loadDailySnapshot();
+      const [daily, market] = await Promise.all([loadDailySnapshot(), loadMarketIntel()]);
       if (cancelled) return;
+      setIntel(market);
       if (daily) setSnapshot(daily);
       setReady(true);
       if (hasLiveKeys() && !running.current) runLive();
@@ -62,5 +65,5 @@ export function useMarketData() {
     }
   }, [snapshot.series]);
 
-  return { snapshot, analysis, ready, loading, progress, refresh };
+  return { snapshot, intel, analysis, ready, loading, progress, refresh };
 }

@@ -99,6 +99,21 @@ export async function loadDailySnapshot() {
   }
 }
 
+/**
+ * V4: market-wide data (radar, good companies, per-stock news). Returns null if missing.
+ * There is no mock for it on purpose: invented companies must never look like real picks.
+ */
+export async function loadMarketIntel() {
+  try {
+    const res = await fetch('./data/market.json', { cache: 'no-cache' });
+    if (!res.ok) return null;
+    const raw = await res.json();
+    return raw?.v === 1 && raw.industries && raw.stocks && Array.isArray(raw.news) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Initial snapshot: cache if fresh, otherwise mock. Never throws. */
 export function getInitialSnapshot() {
   if (hasLiveKeys()) {

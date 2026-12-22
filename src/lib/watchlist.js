@@ -1,4 +1,5 @@
-// V3 watchlist: persisted in localStorage. Limited to tracked symbols (PLAN D-019).
+// Watchlist: persisted in localStorage only, never uploaded.
+// V4: any stock in market.json can be added, not just the 88 heatmap names (PLAN D-025).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SECTORS, ALL_GROUPS, INDICES, sectorOfStock } from '../config/universe.js';
 
@@ -17,13 +18,13 @@ export const watchableBySym = Object.fromEntries(WATCHABLE.map((w) => [w.sym, w]
 function load() {
   try {
     const v = JSON.parse(localStorage.getItem(KEY));
-    return Array.isArray(v) ? v.filter((s) => watchableBySym[s]) : DEFAULT;
+    return Array.isArray(v) ? v.filter((s) => typeof s === 'string' && /^[A-Z][A-Z.]{0,7}$/.test(s)) : DEFAULT;
   } catch {
     return DEFAULT;
   }
 }
 
-export function useWatchlist() {
+export function useWatchlist(intel) {
   const [list, setList] = useState(load);
 
   useEffect(() => {
@@ -39,12 +40,12 @@ export function useWatchlist() {
     (raw) => {
       const sym = raw.trim().toUpperCase().replace('-', '.');
       if (!sym) return '請輸入代號';
-      if (!watchableBySym[sym]) return `目前未追蹤 ${sym}（可加入 88 檔權重股、19 檔板塊／族群 ETF 與 7 檔指數）`;
+      if (!watchableBySym[sym] && !intel?.stocks[sym]) return intel ? `找不到 ${sym}。可加入市值 10 億美元以上、每日成交 1,500 萬美元以上的美股，以及板塊與指數 ETF` : `全市場資料暫時無法使用，目前只能加入權重股與 ETF`;
       if (list.includes(sym)) return `${sym} 已在自選股中`;
       setList((l) => [...l, sym]);
       return null;
     },
-    [list],
+    [list, intel],
   );
   const remove = useCallback((sym) => setList((l) => l.filter((s) => s !== sym)), []);
   const has = useCallback((sym) => list.includes(sym), [list]);

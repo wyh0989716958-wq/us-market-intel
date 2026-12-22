@@ -1,4 +1,5 @@
 import { marketStatus } from '../lib/format.js';
+import { isIntraday } from '../lib/intel.js';
 import { useSettings } from '../lib/settings.jsx';
 
 const SOURCE_STYLE = {
@@ -21,7 +22,10 @@ export function overallSource(sources) {
 export default function Header({ snapshot, analysis, loading, progress, onRefresh, onOpenSource }) {
   const { mode, toggleMode } = useSettings();
   const status = marketStatus();
-  const src = SOURCE_STYLE[overallSource(snapshot.sources)];
+  const kind = overallSource(snapshot.sources);
+  // Data fetched before the 16:00 close is not a closing snapshot.
+  const intraday = kind === 'snapshot' && isIntraday(snapshot.asOf, analysis.asOfDate);
+  const src = intraday ? { label: '盤中', long: '真實 · 盤中快照', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/40' } : SOURCE_STYLE[kind];
   const dot = { open: 'bg-emerald-400', pre: 'bg-sky-400', post: 'bg-violet-400', closed: 'bg-zinc-500' }[status.key];
 
   return (

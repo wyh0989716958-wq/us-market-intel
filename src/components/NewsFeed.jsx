@@ -3,6 +3,7 @@ import { groupByTicker } from '../config/universe.js';
 import { timeAgo } from '../lib/format.js';
 import { useSettings } from '../lib/settings.jsx';
 import { newsMatchesWatchlist } from '../lib/watchlist.js';
+import { newsPriority, smartTime } from '../lib/intel.js';
 import { Panel } from './ui.jsx';
 
 export const CATEGORIES = [
@@ -18,9 +19,10 @@ const catMeta = Object.fromEntries(CATEGORIES.map((c) => [c.key, c]));
  * sector / onSectorChange: cross-filter shared with the rest of the dashboard (V2).
  * watchOnly / watchSet: V3 "只看自選股" filter.
  */
-export default function NewsFeed({ news, sector, onSectorChange, watchOnly, onWatchOnlyChange, watchSet, className = '', isMock }) {
+export default function NewsFeed({ news, sector, onSectorChange, watchOnly, onWatchOnlyChange, watchSet, intel, className = '', isMock }) {
   const [cat, setCat] = useState('all');
   const [q, setQ] = useState('');
+  const [smart, setSmart] = useState(true);
   const { up, down } = useSettings();
 
   // Category counts reflect the watchlist filter, so the chips never promise items that are hidden.
@@ -32,7 +34,13 @@ export default function NewsFeed({ news, sector, onSectorChange, watchOnly, onWa
   }, [base]);
 
   const needle = q.trim().toLowerCase();
-  const list = base.filter(
+  // V4: watched stocks first, then picks from inflow industries; still roughly newest first.
+  const ranked = useMemo(() => {
+    const items = base.map((n) => ({ ...n, why: newsPriority(n, intel, watchSet) }));
+    const key = (n) => smartTime(n, smart ? n.why : null);
+    return items.sort((a, b) => key(b) - key(a));
+  }, [base, intel, watchSet, smart]);
+  const list = ranked.filter(
     (n) =>
       (cat === 'all' || n.category === cat) &&
       (!sector || n.sectors.includes(sector) || n.tickers.includes(sector)) &&
@@ -62,6 +70,14 @@ export default function NewsFeed({ news, sector, onSectorChange, watchOnly, onWa
           className={`min-h-8 shrink-0 rounded-full border px-3 text-xs ${watchOnly ? 'border-amber-400/60 bg-amber-400/10 text-amber-200' : 'border-line text-muted hover:text-fg'}`}
         >
           ★ 只看自選
+        </button>
+        <button
+          aria-pressed={smart}
+          onClick={() => setSmart((v) => !v)}
+          title="開啟時，自選股與好公司名單的新聞會往前排"
+          className={`min-h-8 shrink-0 rounded-full border px-3 text-xs ${smart ? 'border-accent bg-accent/10 text-white' : 'border-line text-muted hover:text-fg'}`}
+        >
+          重點優先
         </button>
         {CATEGORIES.map((c) => (
           <button
@@ -95,6 +111,7 @@ export default function NewsFeed({ news, sector, onSectorChange, watchOnly, onWa
                 {n.sentiment > 0 ? '利多' : n.sentiment < 0 ? '利空' : '中性'}
               </span>
             </div>
+            {n.why && <span className={`mb-1 inline-block rounded px-1.5 text-[10px] leading-4 ${n.why === 'watch' ? 'bg-amber-400/10 text-amber-200' : 'bg-emerald-400/10 text-emerald-300'}`}>{n.why === 'watch' ? '★ 自選股' : '好公司名單'}</span>}
             <p className="text-sm leading-snug text-fg">
               {n.url ? <a href={n.url} target="_blank" rel="noreferrer" className="hover:underline">{n.title}</a> : n.title}
             </p>
