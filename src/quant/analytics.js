@@ -66,7 +66,7 @@ export function buildInsights(groups) {
 
   const fading = groups.filter((g) => g.quadrant === 'weakening' && g.prevQuadrant === 'leading');
   if (fading.length)
-    out.push({ tone: 'warn', tickers: fading.map((g) => g.ticker), text: `${fading.map((g) => g.name).join('、')} 由「領先」轉入「轉弱」，動能衰退，留意獲利了結。` });
+    out.push({ tone: 'warn', tickers: fading.map((g) => g.ticker), text: `${fading.map((g) => g.name).join('、')} 由「領先」轉入「轉弱」，動能衰退。` });
 
   const turning = groups.filter((g) => g.quadrant === 'improving' && g.prevQuadrant === 'lagging');
   if (turning.length)
@@ -75,8 +75,8 @@ export function buildInsights(groups) {
   const byFlow = [...groups].sort((a, b) => b.flow - a.flow);
   const inflow = byFlow.slice(0, 3);
   const outflow = byFlow.slice(-3).reverse();
-  out.push({ tone: 'up', tickers: inflow.map((g) => g.ticker), text: `資金流入估算前三：${inflow.map((g) => `${g.name}(${g.flow.toFixed(1)}σ)`).join('、')}。` });
-  out.push({ tone: 'down', tickers: outflow.map((g) => g.ticker), text: `資金流出估算前三：${outflow.map((g) => `${g.name}(${g.flow.toFixed(1)}σ)`).join('、')}。` });
+  out.push({ tone: 'up', tickers: inflow.map((g) => g.ticker), text: `估算資金流入最多：${inflow.map((g) => g.name).join('、')}。` });
+  out.push({ tone: 'down', tickers: outflow.map((g) => g.ticker), text: `估算資金流出最多：${outflow.map((g) => g.name).join('、')}。` });
 
   const defensive = sectors.filter((g) => ['XLP', 'XLU', 'XLV'].includes(g.ticker));
   const cyclical = sectors.filter((g) => ['XLK', 'XLY', 'XLF', 'XLI'].includes(g.ticker));
@@ -87,8 +87,8 @@ export function buildInsights(groups) {
     tickers: [],
     text:
       spread >= 0
-        ? `風險偏好（Risk-On）：近一月景氣循環股平均領先防禦股 ${fmtPct(spread)}。`
-        : `避險情緒（Risk-Off）：近一月防禦股平均領先景氣循環股 ${fmtPct(-spread)}。`,
+        ? `市場敢冒險：近一月景氣循環股平均領先防禦股 ${fmtPct(spread)}。`
+        : `市場偏保守：近一月防禦股平均領先景氣循環股 ${fmtPct(-spread)}。`,
   });
 
   return out;

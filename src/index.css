@@ -10,8 +10,60 @@
   --color-fg: #c9d1d9;
   --color-muted: #7d8590;
   --color-accent: #38bdf8;
-  --font-sans: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-sans: "Noto Sans TC Variable", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+/* Mostly read on laptops and landscape tablets: larger text there (DESIGN.md). */
+@media (min-width: 64rem) {
+  html {
+    font-size: 17px;
+  }
+}
+
+html {
+  color-scheme: dark;
+  scrollbar-gutter: stable;
+  scroll-padding: 7rem 0 5rem; /* keep focused items clear of the fixed header and tab bar */
+  -webkit-tap-highlight-color: rgb(56 189 248 / 0.15);
+}
+
+/* The page behind an open dialog stays still. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgb(56 189 248 / 0.3);
+}
+
+button,
+a,
+select,
+summary {
+  touch-action: manipulation;
+}
+
+button:enabled {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 html,
@@ -24,13 +76,17 @@ body {
 
 .num {
   font-variant-numeric: tabular-nums;
-  font-family: var(--font-mono);
 }
 
 .panel {
   background: var(--color-ink-900);
   border: 1px solid var(--color-line);
   border-radius: 0.75rem;
+}
+
+/* Short rows of chips that swipe on touch screens; everything in them is reachable elsewhere too. */
+.no-scrollbar {
+  scrollbar-width: none;
 }
 
 .scroll-thin {

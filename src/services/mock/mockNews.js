@@ -88,12 +88,7 @@ export function generateMockNews(analysis, stocks, seed, now = new Date()) {
   macroVars.yEffect = macroVars.yDir === '升' ? '承壓' : '獲支撐';
   macroVars.pmiTone = Number(macroVars.pmi) >= 50 ? '重返擴張區間' : '連續處於收縮區間';
   for (const m of MACRO) {
-    let sentiment = m.s;
-    if (m.s === 'cpi') sentiment = Number(cpi) < 2.6 ? 1 : -1;
-    if (m.s === 'yield') sentiment = macroVars.yDir === '升' ? -1 : 1;
-    if (m.s === 'pmi') sentiment = Number(macroVars.pmi) >= 50 ? 1 : -1;
-    if (m.s === 'oil') sentiment = 0;
-    push({ category: 'macro', title: fill(m.t, macroVars), tickers: [], sectors: m.sec, sentiment });
+    push({ category: 'macro', title: fill(m.t, macroVars), tickers: [], sectors: m.sec });
   }
 
   // --- Earnings & movers: use actual mock stock moves
@@ -107,7 +102,7 @@ export function generateMockNews(analysis, stocks, seed, now = new Date()) {
         name: s.name, sym: s.sym, g: Math.round(5 + rand() * 30), beat: Math.round(2 + rand() * 15),
         dir: beat ? '上漲' : '下跌', mv: pct(s.chg1d),
       }),
-      tickers: [s.sym], sectors: [sectorOfStock[s.sym]], sentiment: beat ? 1 : -1,
+      tickers: [s.sym], sectors: [sectorOfStock[s.sym]],
     });
   }
   const movers = [...list.slice(0, 5), ...list.slice(-5)];
@@ -118,7 +113,7 @@ export function generateMockNews(analysis, stocks, seed, now = new Date()) {
       title: fill(pick(rand, up ? MOVER_UP : MOVER_DN), {
         name: s.name, sym: s.sym, mv: pct(s.chg1d), vx: (1.5 + rand() * 2.5).toFixed(1), tp: Math.round(8 + rand() * 20),
       }),
-      tickers: [s.sym], sectors: [sectorOfStock[s.sym]], sentiment: up ? 1 : -1,
+      tickers: [s.sym], sectors: [sectorOfStock[s.sym]],
     });
   }
 
@@ -135,7 +130,7 @@ export function generateMockNews(analysis, stocks, seed, now = new Date()) {
         r1mTxt: signedTxt(g.returns['1M'], '上漲', '下跌'),
         relTxt: signedTxt(rel, '跑贏大盤', '落後大盤'),
       }),
-      tickers: [g.ticker], sectors: [g.ticker], sentiment: up ? 1 : -1,
+      tickers: [g.ticker], sectors: [g.ticker],
     });
   }
 

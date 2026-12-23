@@ -1,4 +1,9 @@
-export const fmtPct = (x, digits = 2) => (x == null || !Number.isFinite(x) ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(digits)}%`);
+/** Always signed, except when it rounds to zero: "-0.0%" reads like a fall. */
+export function fmtSigned(x, digits = 2) {
+  const s = x.toFixed(digits);
+  return Number(s) === 0 ? (0).toFixed(digits) : x > 0 ? `+${s}` : s;
+}
+export const fmtPct = (x, digits = 2) => (x == null || !Number.isFinite(x) ? '—' : `${fmtSigned(x * 100, digits)}%`);
 export const fmtNum = (x, digits = 2) => (x == null || !Number.isFinite(x) ? '—' : x.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
 
 export function timeAgo(iso, now = Date.now()) {
@@ -11,13 +16,19 @@ export function timeAgo(iso, now = Date.now()) {
 }
 
 // Diverging color for % change. upColor/downColor depend on the user's convention.
-export function chgColor(x, { up = [34, 197, 94], down = [239, 68, 68], scale = 0.03 } = {}) {
-  if (x == null || !Number.isFinite(x)) return 'rgb(45,54,68)';
+function chgRgb(x, { up = [34, 197, 94], down = [239, 68, 68], scale = 0.03 } = {}) {
+  if (x == null || !Number.isFinite(x)) return [45, 54, 68];
   const t = Math.min(1, Math.abs(x) / scale);
   const base = [30, 36, 46];
   const target = x >= 0 ? up : down;
-  const c = base.map((b, i) => Math.round(b + (target[i] - b) * (0.25 + 0.75 * t)));
-  return `rgb(${c.join(',')})`;
+  return base.map((b, i) => Math.round(b + (target[i] - b) * (0.25 + 0.75 * t)));
+}
+export const chgColor = (x, opts) => `rgb(${chgRgb(x, opts).join(',')})`;
+
+/** Text colour for a heatmap cell: whichever of white and near-black is easier to read on it. */
+export function chgInk(x, opts) {
+  const [r, g, b] = chgRgb(x, opts).map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.185 ? '#07090d' : '#fff';
 }
 
 export function marketStatus(now = new Date()) {

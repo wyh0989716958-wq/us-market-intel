@@ -48,10 +48,12 @@ export function useWatchlist(intel) {
     [list, intel],
   );
   const remove = useCallback((sym) => setList((l) => l.filter((s) => s !== sym)), []);
+  /** Undo of remove: back to where it was. */
+  const restore = useCallback((sym, at) => setList((l) => (l.includes(sym) ? l : [...l.slice(0, at), sym, ...l.slice(at)])), []);
   const has = useCallback((sym) => list.includes(sym), [list]);
 
   const set = useMemo(() => new Set(list), [list]);
-  return { list, set, add, remove, has };
+  return { list, set, add, remove, restore, has };
 }
 
 /** Does a news item concern the watchlist? Direct ticker mention, or a sector tag of a watched ETF. */

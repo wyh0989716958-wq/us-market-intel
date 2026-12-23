@@ -184,14 +184,3 @@ export function qualityChecks(raw, sector, now = Date.now()) {
     good: checks.growth === 'pass' && checks.profit === 'pass' && vals.length >= 3 && vals.length - passed <= 1,
   };
 }
-
-/** A pick = good company + stock in an industry with money coming in + the stock itself takes part. */
-export function isPick({ quality, metrics, industryState, benchR21 }) {
-  return (
-    quality.good &&
-    (industryState === 'inflow' || industryState === 'warming') &&
-    metrics.above50 === true &&
-    metrics.r21 != null &&
-    metrics.r21 > benchR21
-  );
-}

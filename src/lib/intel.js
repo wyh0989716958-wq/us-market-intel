@@ -1,4 +1,5 @@
-// V4 helpers around market.json (radar + good companies + per-stock news).
+// Helpers around market.json: stocks that fit the trading rule, industries, per-stock news.
+// Imported by the fetch job too, so keep it free of browser-only code.
 
 export const STATES = {
   inflow: { label: '資金流入', color: '#22c55e' },
@@ -15,51 +16,87 @@ export const CHECKS = [
   { key: 'debt', label: '負債可控', rule: '現金多於負債，或負債不超過股東權益' },
 ];
 
+const MIN_VOL = 0.025; // same as RULE.minAtr: the default list only holds stocks that move enough (D-029)
+
 /** A 5,000% growth rate only says last year's base was tiny. */
 export const fmtGrowth = (x) => (x == null ? '—' : x > 9.99 ? '>999%' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(0)}%`);
 export const fmtMoney = (m) => (m == null ? '—' : m >= 1e6 ? `$${(m / 1e6).toFixed(1)} 兆` : m >= 100 ? `$${(m / 100).toFixed(m >= 10000 ? 0 : 1)} 億` : `$${m * 100} 萬`);
+export const fmtDay = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
 
-/** Industries with the watched symbols inside each. */
-export function radarRows(intel, watchSet) {
-  const watched = {};
-  for (const sym of watchSet) {
-    const ind = intel.stocks[sym]?.ind;
-    if (ind) (watched[ind] ??= []).push(sym);
-  }
-  const picks = {};
-  for (const s of Object.values(intel.stocks)) if (s.pick) picks[s.ind] = (picks[s.ind] ?? 0) + 1;
-  return Object.entries(intel.industries)
-    .map(([key, i]) => ({ key, ...i, watched: watched[key] ?? [], picks: picks[key] ?? 0 }))
-    .sort((a, b) => b.z - a.z);
+/** How far the price still has to rise to reach the record close. 0 when it is there. */
+export const gapOf = (x) => Math.max(0, x.s.rec / x.price - 1);
+export const movesEnough = (x) => (x.s.vol ?? 0) >= MIN_VOL;
+
+/** Stocks that pass conditions 2 and 3 and are at, or within 5% of, their record close. */
+export function candidates(intel, { calm = false } = {}) {
+  return Object.entries(intel.stocks)
+    .filter(([, x]) => x.s.st > 0 && (calm || movesEnough(x)))
+    .map(([sym, x]) => ({ sym, ...x, gap: gapOf(x) }));
 }
 
-const norm = (t) => t.toLowerCase().replace(/\W+/g, ' ').trim();
+/** One short phrase about where a stock stands against the rule, for the watchlist and chips. */
+export function standing(x) {
+  if (x.s.st === 2) return { text: '站上新高', color: '#22c55e' };
+  if (x.s.st === 1) return { text: `差 ${(gapOf(x) * 100).toFixed(1)}% 到新高`, color: '#38bdf8' };
+  const why = !x.s.above ? '在 200 日均線下' : !x.s.strong ? '半年輸給大盤' : `離高點 ${(gapOf(x) * 100).toFixed(0)}%`;
+  return { text: x.s.usable ? why : '不適用這套策略', color: '#7d8590' };
+}
 
-/** Add per-stock stories for watched stocks and picks to the general feed, without duplicates. */
+/** The four conditions of the TradingView script, for one stock. */
+export function checklist(x, intel) {
+  const n = (v) => (v == null ? '—' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const p = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+  const m = intel.market;
+  const at = x.price >= x.s.rec;
+  return [
+    { label: x.s.exact ? '站上歷史最高收盤' : '站上近一年最高收盤', ok: at, value: `${n(x.price)} / ${n(x.s.rec)}`, note: at ? null : `還差 ${(gapOf(x) * 100).toFixed(1)}%${x.s.exact ? '' : '，歷史最高可能更高'}` },
+    { label: '高於 200 日均線', ok: x.s.above, value: `${n(x.price)} / ${n(x.s.m200)}` },
+    { label: '半年比大盤強', ok: x.s.strong, value: `${p(x.s.r126)} / SPY ${p(m.r126)}` },
+    { label: '大盤在 200 日均線上', ok: m.up, value: `SPY ${n(m.close)} / ${n(m.m200)}` },
+  ];
+}
+
+/** Industries with their candidates, good companies and the watched symbols inside each. */
+export function groupRows(intel, watchSet, options) {
+  const by = {};
+  const slot = (k) => (by[k] ??= { cands: [], good: [], watched: [] });
+  for (const c of candidates(intel, options)) if (c.ind) slot(c.ind).cands.push(c);
+  for (const [sym, x] of Object.entries(intel.stocks)) if (x.ind && x.q.good) slot(x.ind).good.push({ sym, ...x, gap: gapOf(x) });
+  for (const sym of watchSet) if (intel.stocks[sym]?.ind) slot(intel.stocks[sym].ind).watched.push(sym);
+  return Object.entries(intel.industries).map(([key, i]) => {
+    const g = by[key] ?? { cands: [], good: [], watched: [] };
+    g.cands.sort((a, b) => a.gap - b.gap || b.dv - a.dv);
+    g.good.sort((a, b) => b.dv - a.dv);
+    return { key, ...i, ...g, at: g.cands.filter((c) => c.s.st === 2).length };
+  });
+}
+
+const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** Add per-stock stories for watched stocks and candidates to the general feed, without duplicates. */
 export function mergeNews(base, intel, watchSet) {
   if (!intel) return base;
   const by = new Map(base.map((n) => [norm(n.title), n]));
   for (const n of intel.news) {
-    if (!n.tickers.some((t) => watchSet.has(t) || intel.stocks[t]?.pick)) continue;
-    const prev = by.get(norm(n.title));
-    const sectors = [...new Set([...(prev?.sectors ?? []), ...n.tickers.map((t) => intel.stocks[t]?.etf).filter(Boolean)])];
-    by.set(norm(n.title), prev ? { ...prev, sectors, tickers: [...new Set([...prev.tickers, ...n.tickers])] } : { ...n, sectors });
+    if (!n.tickers.some((t) => watchSet.has(t) || isCandidate(intel, t))) continue;
+    const key = norm(n.title);
+    const prev = by.get(key);
+    by.set(key, prev ? { ...prev, tickers: [...new Set([...prev.tickers, ...n.tickers])] } : { ...n, lang: 'en' });
   }
-  return [...by.values()].sort((a, b) => b.time.localeCompare(a.time));
+  return [...by.values()]
+    .map((n) => ({ ...n, sectors: [...new Set([...n.sectors, ...n.tickers.map((t) => intel.stocks[t]?.etf).filter(Boolean)])] }))
+    .sort((a, b) => b.time.localeCompare(a.time));
 }
 
-/** 'watch' | 'inflow' | null — why a story is moved up. */
-export function newsPriority(n, intel, watchSet) {
-  if (n.tickers.some((t) => watchSet.has(t))) return 'watch';
-  if (intel && n.tickers.some((t) => intel.stocks[t]?.pick)) return 'inflow';
-  return null;
-}
+export const isCandidate = (intel, sym) => {
+  const x = intel?.stocks[sym];
+  return Boolean(x && x.s.st > 0 && movesEnough(x));
+};
 
-const BOOST_H = { watch: 24, inflow: 8 };
-/** Newest first, but a watched stock's story counts as up to 24 hours newer. */
-export const smartTime = (n, p) => new Date(n.time).getTime() + (BOOST_H[p] ?? 0) * 3600000;
-
-export const tradingViewUrl = (sym) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(sym)}`;
+/** The exchange prefix matters: short tickers such as CR or NET also exist on other markets. */
+export const tvSymbol = (sym, x) => (x?.ex ? `${x.ex}:${sym}` : sym);
+export const tradingViewUrl = (sym, x) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol(sym, x))}`;
+export const translateUrl = (text) => `https://translate.google.com/?sl=en&tl=zh-TW&op=translate&text=${encodeURIComponent(text)}`;
 
 /** True when the data was fetched before that day's 16:00 New York close. */
 export function isIntraday(generatedAt, dataDate) {

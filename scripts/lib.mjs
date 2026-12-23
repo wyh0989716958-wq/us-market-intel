@@ -1,5 +1,5 @@
 // Shared helpers for the CI data jobs (fetch-data.mjs, fetch-market.mjs).
-const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; us-market-intel/4.0)' };
+const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; us-market-intel/5.0)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const logger = (name) => (...a) => console.log(`[${name}]`, ...a);
 
@@ -37,31 +37,46 @@ export async function mapLimit(items, limit, fn, pause = 150) {
 // ---------- Yahoo chart ----------
 export const ySym = (s) => s.replace('.', '-');
 
-export async function yahooBars(sym, range) {
-  const j = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym(sym))}?range=${range}&interval=1d`);
+/** range: '1y', '2y'… or 'all'. Yahoo quietly returns quarterly bars for its own "max" range, so 'all' asks by date. */
+export async function yahooChart(sym, range, interval = '1d') {
+  const span = range === 'all' ? `period1=0&period2=${Math.floor(Date.now() / 1000)}` : `range=${range}`;
+  const j = await get(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ySym(sym))}?${span}&interval=${interval}`);
   const r = j?.chart?.result?.[0];
   if (!r?.timestamp) throw new Error(j?.chart?.error?.description ?? 'no data');
+  if (r.meta.dataGranularity && r.meta.dataGranularity !== interval) throw new Error(`asked for ${interval} bars, got ${r.meta.dataGranularity}`);
   const off = r.meta.gmtoffset ?? -18000;
+  const day = (ts) => new Date((ts + off) * 1000).toISOString().slice(0, 10);
   const q = r.indicators.quote[0];
-  // QA-3 Q-05: use dividend/split-adjusted closes. Raw closes show fake drops on ex-dividend
-  // days, which distorts RRG and returns.
-  // The latest adjusted close equals the actual last price, so displayed prices are unchanged.
+  // QA-3 Q-05: `close` is dividend/split-adjusted. Raw closes show fake drops on ex-dividend
+  // days, which distorts RRG and returns. The latest adjusted close equals the actual last price.
+  // `raw` is split-adjusted only, like a TradingView chart: the trading rule compares record closes on it.
   const adj = r.indicators.adjclose?.[0]?.adjclose;
   const bars = [];
   r.timestamp.forEach((ts, i) => {
-    const c = adj?.[i] ?? q.close[i];
-    if (c == null || !Number.isFinite(c)) return;
-    // High/low are scaled by the same dividend/split factor as the close.
-    const k = q.close[i] ? c / q.close[i] : 1;
+    const raw = q.close[i];
+    const c = adj?.[i] ?? raw;
+    if (c == null || raw == null || !Number.isFinite(c)) return;
+    // High/low are scaled by the same dividend factor as the close.
+    const k = raw ? c / raw : 1;
     const hl = (x) => (x == null ? null : x * k);
-    bars.push({ high: hl(q.high?.[i]), low: hl(q.low?.[i]), date: new Date((ts + off) * 1000).toISOString().slice(0, 10), close: +c.toFixed(2), volume: q.volume[i] ?? 0 });
+    bars.push({ high: hl(q.high?.[i]), low: hl(q.low?.[i]), rawHigh: q.high?.[i] ?? raw, date: day(ts), close: +c.toFixed(2), raw: +raw.toFixed(4), volume: q.volume[i] ?? 0 });
   });
+  // QA-5 S-01: for hours after the close Yahoo leaves the newest daily bar empty, so the site ran one
+  // day behind. The quote in `meta` already has that day's numbers.
+  const m = r.meta;
+  const last = bars.at(-1);
+  if (interval === '1d' && m.regularMarketPrice > 0 && m.regularMarketTime && (!last || day(m.regularMarketTime) > last.date)) {
+    const p = m.regularMarketPrice;
+    bars.push({ high: m.regularMarketDayHigh ?? p, low: m.regularMarketDayLow ?? p, rawHigh: m.regularMarketDayHigh ?? p, date: day(m.regularMarketTime), close: +p.toFixed(2), raw: +p.toFixed(4), volume: m.regularMarketVolume ?? 0 });
+  }
   // Yahoo can repeat the last day (intraday + close); keep the latest per date.
-  return [...new Map(bars.map((b) => [b.date, b])).values()];
+  return { bars: [...new Map(bars.map((b) => [b.date, b])).values()], firstTrade: m.firstTradeDate ? day(m.firstTradeDate) : null };
 }
 
+export const yahooBars = async (sym, range) => (await yahooChart(sym, range)).bars;
+
 // ---------- RSS ----------
-const decode = (s) =>
+export const decode = (s) =>
   s
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")

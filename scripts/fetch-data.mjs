@@ -1,18 +1,18 @@
-// V3 daily data job: `npm run fetch-data`
-// Runs in GitHub Actions after the US close (and locally on demand). Writes public/data/snapshot.json,
+// Snapshot job: `npm run fetch-data`
+// Runs hourly in GitHub Actions (and locally on demand). Writes public/data/snapshot.json,
 // which the front end loads first. Keys never reach the browser (PLAN D-018).
 //
 // Prices:  Twelve Data if TWELVEDATA_KEY is set, otherwise Yahoo Finance chart (keyless, unofficial).
 // Stocks:  Yahoo Finance chart, 3 months, for the 88 heatmap constituents.
-// News:    Yahoo Finance RSS (per sector basket) + CNBC Economy / Earnings RSS.
+// News:    cnyes (Traditional Chinese, tagged with US symbols); Yahoo + CNBC RSS in English if that fails (D-031).
 //
 // Exit code: 0 on success; 1 if the benchmark (SPY) could not be fetched. CI treats failure as
 // non-fatal so the site still deploys (on mock data) — PLAN D-017.
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { ALL_TICKERS, SECTORS, BENCHMARK } from '../src/config/universe.js';
-import { classify, tickersInText, sectorsForTickers } from '../src/services/newsClassify.js';
-import { get, mapLimit, yahooBars, ySym, parseRss, logger } from './lib.mjs';
+import { classify, classifyZh, isNews, tickersInText, sectorsForTickers } from '../src/services/newsClassify.js';
+import { get, mapLimit, yahooBars, ySym, parseRss, decode, logger } from './lib.mjs';
 import { fetchDailySeries } from '../src/services/adapters/twelvedata.js';
 
 const OUT = new URL('../public/data/snapshot.json', import.meta.url);
@@ -77,8 +77,39 @@ async function fetchStocks() {
   return out;
 }
 
-// ---------- RSS ----------
+// ---------- News ----------
+const CNYES = [['us_stock', 7], ['wd_macro', 3]]; // category, pages of 30: about two days of US stocks, a week of world news
+
+/** Headlines, times and links only; the articles stay on the source's site (D-020). */
+async function fetchChineseNews() {
+  const items = new Map();
+  const pages = CNYES.flatMap(([cat, n]) => Array.from({ length: n }, (_, i) => `${cat}?limit=30&page=${i + 1}`));
+  let fail = 0;
+  await mapLimit(pages, 3, async (p) => {
+    try {
+      for (const x of (await get(`https://api.cnyes.com/media/api/v1/newslist/category/${p}`)).items.data) {
+        const title = decode(x.title ?? '');
+        if (!title || !x.newsId || !(x.publishAt > 0)) continue;
+        const tickers = [...new Set((x.market ?? []).filter((m) => /^USS:/.test(m.symbol)).map((m) => m.code.replace('-', '.')))];
+        const category = classifyZh(title, tickers);
+        if (!category || Date.now() - x.publishAt * 1000 > (category === 'macro' ? 7 : 4) * 86400000) continue;
+        items.set(x.newsId, {
+          id: `cn-${x.newsId}`, lang: 'zh', category, title, url: `https://news.cnyes.com/news/id/${x.newsId}`, source: '鉅亨網',
+          time: new Date(x.publishAt * 1000).toISOString(), tickers, sectors: sectorsForTickers(tickers),
+        });
+      }
+    } catch { fail++; }
+  });
+  log(`news: ${items.size} Chinese stories, ${fail} of ${pages.length} pages failed`);
+  return [...items.values()].sort((a, b) => b.time.localeCompare(a.time));
+}
+
 async function fetchNews() {
+  const zh = await fetchChineseNews();
+  return zh.length >= 20 ? zh : [...zh, ...(await fetchEnglishNews())];
+}
+
+async function fetchEnglishNews() {
   const feeds = [
     ...SECTORS.map((s) => ({
       url: `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${[s.ticker, ...s.members.slice(0, 5).map(([x]) => ySym(x))].join(',')}&region=US&lang=en-US`,
@@ -106,7 +137,8 @@ async function fetchNews() {
           prev.sectors = [...new Set([...prev.sectors, ...sectors])];
           continue;
         }
-        let { cat, sentiment } = classify(it.title);
+        if (!isNews(it.title)) continue;
+        let cat = classify(it.title);
         // QA-3 Q-03: the CNBC Earnings feed carries general stories too. Only force its category
         // onto unclassified items that name a tracked company; drop the rest.
         if (cat === 'movers' && f.force === 'macro') cat = 'macro';
@@ -120,6 +152,7 @@ async function fetchNews() {
         const time = new Date(it.pubDate);
         items.set(key, {
           id: `rss-${items.size}`,
+          lang: 'en',
           category: cat,
           title: it.title,
           url: it.link,
@@ -127,7 +160,6 @@ async function fetchNews() {
           time: Number.isNaN(time.getTime()) ? new Date().toISOString() : time.toISOString(),
           tickers,
           sectors,
-          sentiment,
         });
       }
     } catch (e) {

@@ -1,6 +1,7 @@
 import { marketStatus } from '../lib/format.js';
 import { isIntraday } from '../lib/intel.js';
 import { useSettings } from '../lib/settings.jsx';
+import Icon from './Icon.jsx';
 
 const SOURCE_STYLE = {
   live: { label: 'LIVE', long: 'LIVE 即時', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
@@ -25,6 +26,7 @@ export default function Header({ snapshot, analysis, loading, progress, onRefres
   const kind = overallSource(snapshot.sources);
   // Data fetched before the 16:00 close is not a closing snapshot.
   const intraday = kind === 'snapshot' && isIntraday(snapshot.asOf, analysis.asOfDate);
+  const time = new Date(snapshot.asOf).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const src = intraday ? { label: '盤中', long: '真實 · 盤中快照', cls: 'bg-sky-500/15 text-sky-300 border-sky-500/40' } : SOURCE_STYLE[kind];
   const dot = { open: 'bg-emerald-400', pre: 'bg-sky-400', post: 'bg-violet-400', closed: 'bg-zinc-500' }[status.key];
 
@@ -37,20 +39,20 @@ export default function Header({ snapshot, analysis, loading, progress, onRefres
         </svg>
         <div className="min-w-0">
           <h1 className="truncate text-base font-bold tracking-wide text-white">美股情報局</h1>
-          <p className="hidden truncate text-[11px] leading-none text-muted sm:block">US Market Intel · 資金輪轉追蹤</p>
+          <p className="hidden truncate text-xs leading-tight text-muted sm:block">符合策略的標的、族群與新聞</p>
         </div>
       </div>
 
-      <div className="ml-auto flex shrink-0 items-center gap-1.5 text-xs sm:gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 text-sm sm:gap-2">
         <span className="hidden items-center gap-1.5 rounded-full border border-line px-2.5 py-1.5 md:flex" title="依紐約時間判斷">
           <span className={`h-2 w-2 rounded-full ${dot} ${status.key === 'open' ? 'animate-pulse' : ''}`} />
           {status.label}
         </span>
-        <span className="hidden text-muted lg:inline">資料日 <span className="num">{analysis.asOfDate}</span></span>
+        <span className="hidden text-muted lg:inline" title={`行情到美東 ${analysis.asOfDate}`}>更新 <span className="num">{time}</span></span>
         <button
           onClick={onOpenSource}
-          title="資料來源與 API 設定"
-          className={`min-h-8 rounded-full border px-2.5 font-medium ${src.cls}`}
+          title="看資料來源與更新時間"
+          className={`min-h-9 rounded-full border px-2.5 font-medium ${src.cls}`}
         >
           <span className="sm:hidden">{src.label}</span>
           <span className="hidden sm:inline">{src.long}</span>
@@ -59,16 +61,16 @@ export default function Header({ snapshot, analysis, loading, progress, onRefres
           onClick={toggleMode}
           title="切換漲跌顏色"
           aria-label={`目前${mode === 'us' ? '綠漲紅跌' : '紅漲綠跌'}，點擊切換`}
-          className="flex min-h-8 items-center gap-1 rounded-lg border border-line px-2 hover:bg-ink-800"
+          className="flex min-h-9 items-center gap-1 rounded-lg border border-line px-2 hover:bg-ink-800"
         >
-          <span className={mode === 'us' ? 'text-emerald-400' : 'text-red-400'}>▲</span>
-          <span className={mode === 'us' ? 'text-red-400' : 'text-emerald-400'}>▼</span>
+          <Icon name="up" className={`h-4 w-4 ${mode === 'us' ? 'text-emerald-400' : 'text-red-400'}`} />
+          <Icon name="down" className={`h-4 w-4 ${mode === 'us' ? 'text-red-400' : 'text-emerald-400'}`} />
         </button>
         <button
           onClick={onRefresh}
           disabled={loading}
           aria-label="重新整理"
-          className="flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 hover:bg-ink-800 disabled:opacity-60"
+          className="flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 hover:bg-ink-800 disabled:opacity-60"
         >
           <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden>
             <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" strokeLinecap="round" strokeLinejoin="round" />

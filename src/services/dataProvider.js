@@ -81,7 +81,7 @@ export async function loadDailySnapshot() {
     const fallback = !hasStocks || !hasNews ? buildMockSnapshot() : null;
     const warnings = [];
     const ageDays = (Date.now() - new Date(raw.generatedAt).getTime()) / 86400000;
-    if (ageDays > STALE_DAYS) warnings.push(`每日快照已 ${Math.floor(ageDays)} 天未更新（請檢查 GitHub Actions 排程）`);
+    if (ageDays > STALE_DAYS) warnings.push(`資料已經 ${Math.floor(ageDays)} 天沒有更新，請先不要拿來判斷買賣（可能是 GitHub Actions 排程停了）`);
     if (!hasStocks) warnings.push('快照缺少成分股資料，熱力圖改用模擬數據');
     if (!hasNews) warnings.push('快照缺少新聞，新聞欄改用模擬數據');
 
@@ -108,7 +108,9 @@ export async function loadMarketIntel() {
     const res = await fetch('./data/market.json', { cache: 'no-cache' });
     if (!res.ok) return null;
     const raw = await res.json();
-    return raw?.v === 1 && raw.industries && raw.stocks && Array.isArray(raw.news) ? raw : null;
+    if (raw?.v !== 2 || !raw.market || !raw.industries || !raw.stocks || !Array.isArray(raw.news)) return null;
+    // A list of buy candidates that old is worse than none.
+    return Date.now() - new Date(raw.generatedAt).getTime() > STALE_DAYS * 86400000 ? null : raw;
   } catch {
     return null;
   }

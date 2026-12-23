@@ -1,0 +1,109 @@
+// Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
+import { candidate, judge, marketGate, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
+import { candidates, checklist, gapOf, groupRows, isIntraday, mergeNews, standing, tradingViewUrl } from '../src/lib/intel.js';
+import { classifyZh, isNews } from '../src/services/newsClassify.js';
+import { fmtPct, chgColor, chgInk } from '../src/lib/format.js';
+
+let failures = 0;
+const assert = (cond, msg) => {
+  if (!cond) {
+    failures++;
+    console.error('  ✗', msg);
+  }
+};
+const near = (a, b) => Math.abs(a - b) < 1e-9;
+const line = (n, from, step) => Array.from({ length: n }, (_, i) => from + i * step);
+
+// --- arithmetic
+assert(near(smaLast([1, 2, 3, 4], 2), 3.5) && smaLast([1], 2) === null, 'moving average');
+assert(near(returnOver(line(200, 100, 1), 126), 299 / 173 - 1), '126-day return counts 126 bars back');
+assert(returnOver(line(126, 100, 1), 126) === null, 'too little history gives no return');
+
+// --- the rule
+const flat = line(250, 100, 0);
+const spyR = 0.01;
+const up = line(250, 100, 0.4); // rising every day: at a record, above its average, stronger than SPY
+assert(judge(up, up.at(-1), spyR).status === 2, 'a steady riser is at its record');
+assert(judge(up, up.at(-1), spyR, 500).status === 0, 'an older, much higher record must rule it out');
+assert(judge(up, up.at(-1), spyR, 205).status === 1, 'just below an older record is "close"');
+assert(judge(up, up.at(-1), 5).status === 0, 'weaker than SPY is never a candidate');
+assert(judge(line(250, 200, -0.2), 150, -0.9).status === 0, 'below the 200-day average is never a candidate');
+assert(judge(line(150, 100, 0.4), 160, spyR).status === 0, 'no 200-day average, no candidate');
+const edge = [...line(249, 100, 0.4), 189.05]; // record 199.2, last close 5.1% below
+assert(judge(edge, 189.05, spyR).status === 0 && judge(edge, 189.3, spyR).status === 1, 'the 5% border');
+// The averages use the last completed day; an unfinished session only moves the price.
+const open = judge(up, 150, spyR);
+assert(open.above && open.status === 0, 'intraday price moves the distance, not conditions 2 and 3');
+
+const spy = line(300, 100, 0.01);
+const pause = [...line(248, 100, 0.4), 195, 199.6];
+assert(candidate({ closes: pause, price: 199.6, live: false, spyCloses: spy }).isNew, 'first close back at a record is new');
+assert(!candidate({ closes: up, price: up.at(-1), live: false, spyCloses: spy }).isNew, 'a second record in a row is not new');
+assert(candidate({ closes: pause.slice(0, -1), price: 199.6, live: true, spyCloses: spy }).isNew, 'also during the session');
+
+// --- condition 4
+const days = line(260, 0, 1).map((i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+const drop = [...line(255, 100, 0.1), 100, 100, 100, 100, 100];
+const g = marketGate(days, drop);
+assert(g.up === false && g.since === days[255] && near(g.close, 100), `market gate should flip on day 255, got ${JSON.stringify(g)}`);
+assert(marketGate(days, line(260, 100, 0.1)).up === true, 'a rising market passes');
+assert(marketGate(days, flat.concat(line(10, 100, 0))).up === false, 'exactly on the average is not above it');
+
+// --- volatility, liquidity, bad data
+const bars = line(100, 100, 0).map((close) => ({ close, high: 102, low: 98, volume: 1e6 }));
+assert(near(atrShare(bars), 0.04), `ATR of a 4-point range on 100 is 4%, got ${atrShare(bars)}`);
+assert(near(medianTurnover(bars), 1e8), 'median turnover');
+assert(hasBreak([100, 1000]) && hasBreak([100, 4]) && !hasBreak([100, 300, 40]), 'split errors are caught, real moves are not');
+
+// --- page helpers
+const stock = (o, s) => ({ name: 'x', ind: 'A', etf: 'XLK', price: 100, dv: 50, r126: 0, q: { good: true, checks: {} }, ...o, s: { st: 1, rec: 103, exact: true, m200: 80, r126: 0.5, above: true, strong: true, vol: 0.04, usable: true, ...s } });
+const intel = {
+  market: { up: false, close: 90, m200: 91, r126: 0 },
+  industries: { A: { name: '甲', state: 'inflow', z: 1, n: 3 }, B: { name: '乙', state: 'neutral', z: 0, n: 2 } },
+  stocks: { UP: stock({ price: 103, ex: 'NYSE' }, { st: 2 }), NEAR: stock({}), CALM: stock({}, { vol: 0.01 }), WEAK: stock({ ind: 'B' }, { st: 0, strong: false }) },
+  news: [{ id: 'st-1', title: 'NEAR wins a deal', time: '2026-12-22T10:00:00Z', tickers: ['NEAR'], sectors: [] }, { id: 'st-2', title: 'WEAK slips', time: '2026-12-22T11:00:00Z', tickers: ['WEAK'], sectors: [] }],
+};
+assert(candidates(intel).map((c) => c.sym).join() === 'UP,NEAR' && candidates(intel, { calm: true }).length === 3, 'default list leaves out stocks that barely move');
+assert(near(gapOf(intel.stocks.NEAR), 0.03) && gapOf(intel.stocks.UP) === 0, 'distance to the record');
+assert(checklist(intel.stocks.UP, intel).map((c) => c.ok).join() === 'true,true,true,false', 'checklist follows the four conditions');
+assert(standing(intel.stocks.WEAK).text === '半年輸給大盤', 'the watchlist names the failing condition');
+const rows = groupRows(intel, new Set(['WEAK']));
+assert(rows.find((r) => r.key === 'A').cands.length === 2 && rows.find((r) => r.key === 'B').watched[0] === 'WEAK', 'group counts');
+assert(mergeNews([], intel, new Set()).map((n) => n.id).join() === 'st-1', 'only candidate or watched stories are added');
+assert(mergeNews([], intel, new Set(['WEAK'])).length === 2, 'watched stories are added');
+assert(tradingViewUrl('UP', intel.stocks.UP).endsWith('NYSE%3AUP'), 'TradingView links carry the exchange');
+assert(isIntraday('2026-12-22T20:59:00Z', '2026-12-22') && !isIntraday('2026-12-22T21:01:00Z', '2026-12-22'), 'the 16:00 New York close, winter time');
+assert(isIntraday('2026-07-01T19:59:00Z', '2026-07-01') && !isIntraday('2026-07-01T20:01:00Z', '2026-07-01'), 'the 16:00 New York close, summer time');
+
+// --- numbers and heatmap legibility
+assert(fmtPct(-0.00004) === '0.00%' && fmtPct(0.0123, 1) === '+1.2%' && fmtPct(-0.02, 0) === '-2%', 'no "-0.00%"');
+const lum = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+for (const x of line(121, -0.06, 0.001)) {
+  const bg = lum(chgColor(x).match(/\d+/g).map(Number));
+  const ink = chgInk(x) === '#fff' ? 1 : lum([7, 9, 13]);
+  const contrast = (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
+  assert(contrast > 4.3, `heatmap text at ${x} has contrast ${contrast.toFixed(2)}`);
+}
+
+// --- Chinese headlines
+for (const [title, tickers, want] of [
+  ['聯準會按兵不動 鮑爾：通膨仍高', [], 'macro'],
+  ['〈美股早盤〉科技股帶隊走高 三大指數挑戰連四漲', ['NVDA', 'TSLA'], 'macro'],
+  ['美光財報優於預期 盤後大漲', ['MU'], 'earnings'],
+  ['輝達再推新晶片 黃仁勳：需求強勁', ['NVDA'], 'movers'],
+  ['黃仁勳受訪：輝達將不再是「AI央行」', ['NVDA'], 'movers'],
+  ['半導體股全面回檔 費半跌3%', ['NVDA', 'AMD'], 'sector'],
+  ['中國時隔11年再現MERS釀1死', [], null],
+]) assert(classifyZh(title, tickers) === want, `"${title}" should be ${want}, got ${classifyZh(title, tickers)}`);
+
+// --- English per-stock feeds: events stay, stock-picking columns go
+for (const t of ['Corpay dropped higher Bill bid', 'GEHC Secures FDA Clearance for New Carestation 850 Anesthesia System', 'KB Home (KBH) Misses Q4 Earnings Estimates', 'Lumentum Sinks 8% With Marvell as Congress Sends Chip Export Curbs to Trump', 'Baker Hughes Is Selling a $3.5 Billion Oilfield Business Without Walking Away'])
+  assert(isNews(t), `"${t}" is news`);
+for (const t of ['5 Stocks I’m Most Excited to Own in 2027', 'Is Gen Digital Stock Outperforming the S&P 500?', 'JFrog (FROG) Stock Could Be 38% Overvalued Following Cloud Growth News', 'Here’s Why General Motors (GM) Fell More Than Broader Market', 'Celestica (CLS) Declines More Than Market: Some Information for Investors', 'Lindblad Expeditions: 3 Key Takeaways for Long-Term Investors'])
+  assert(!isNews(t), `"${t}" is not news`);
+
+if (failures) {
+  console.error(`\nFAILED: ${failures} assertion(s)`);
+  process.exit(1);
+}
+console.log('All strategy checks passed.');

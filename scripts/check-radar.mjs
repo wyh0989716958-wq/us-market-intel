@@ -1,5 +1,5 @@
 // Checks for the V4 radar and quality screen, on synthetic data with a known answer.
-import { alignTo, industryRadar, stockMetrics, qualityChecks, isPick } from '../src/quant/radar.js';
+import { alignTo, industryRadar, stockMetrics, qualityChecks } from '../src/quant/radar.js';
 
 let failures = 0;
 const assert = (cond, msg) => {
@@ -63,10 +63,6 @@ assert(!qualityChecks({}, 'Technology', now).good, 'missing data must not be goo
 assert(!qualityChecks(good, 'Technology', now + 400 * 86400000).good, 'stale statements must not be good');
 const bank = qualityChecks(good, 'Financial Services', now);
 assert(bank.checks.debt == null && bank.checks.fcf == null && bank.known === 3, 'banks skip debt and FCF checks');
-const pick = { quality: g, metrics: { above50: true, r21: 0.05 }, industryState: 'inflow', benchR21: 0.01 };
-assert(isPick(pick), 'should be a pick');
-assert(!isPick({ ...pick, industryState: 'outflow' }), 'no picks from outflow industries');
-assert(!isPick({ ...pick, metrics: { above50: false, r21: 0.05 } }), 'no picks below the 50-day average');
 
 if (failures) {
   console.error(`\nFAILED: ${failures} assertion(s)`);

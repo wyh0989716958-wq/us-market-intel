@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { PERIODS, QUADRANTS } from '../quant/indicators.js';
 import { useSettings } from '../lib/settings.jsx';
+import { fmtSigned } from '../lib/format.js';
 import Sparkline from './Sparkline.jsx';
-import { Panel, Seg, Pct } from './ui.jsx';
+import { Panel, Seg, Pct, Tag } from './ui.jsx';
+
+const flowWord = (x) => (x >= 1 ? '流入' : x <= -1 ? '流出' : '持平');
 
 export default function RankingTable({ groups, onSelect, className = '' }) {
   const [period, setPeriod] = useState('1W');
@@ -16,23 +19,22 @@ export default function RankingTable({ groups, onSelect, className = '' }) {
     <Panel
       title="漲跌幅排行"
       className={className}
-      bodyClass="scroll-thin overflow-auto"
       actions={
         <div className="flex flex-wrap gap-2">
           <Seg label="範圍" value={universe} onChange={setUniverse} options={[['all', '全部'], ['sector', '板塊'], ['theme', '族群']]} />
-          <Seg label="期間" value={period} onChange={setPeriod} options={PERIODS.map((p) => [p.key, p.label])} />
+          <Seg label="期間" value={period} onChange={setPeriod} options={PERIODS.map((p) => [p.key, p.label])} className="max-sm:w-full [&>button]:max-sm:px-1" />
         </div>
       }
     >
-      <table className="w-full text-sm">
-        <thead className="sticky top-0 bg-ink-900 text-left text-xs text-muted">
-          <tr>
-            <th className="w-6 py-1.5 font-normal">#</th>
-            <th className="font-normal">名稱</th>
-            <th className="font-normal">報酬</th>
-            <th className="font-normal">象限</th>
-            <th className="hidden font-normal sm:table-cell" title="20 日 Σ(報酬×成交金額)，相對自身歷史的標準差">資金流(估)</th>
-            <th className="hidden font-normal 2xl:table-cell">60 日</th>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="whitespace-nowrap border-b border-line-strong text-right text-sm text-muted">
+            <th scope="col" className="w-8 py-2 text-left font-normal">#</th>
+            <th scope="col" className="text-left font-normal">名稱</th>
+            <th scope="col" className="px-2 text-left font-normal">象限</th>
+            <th scope="col" className="px-2 font-normal">漲跌</th>
+            <th scope="col" className="hidden px-2 font-normal sm:table-cell" title="近 20 日用股價和成交金額估算，和自己過去比相差幾個標準差">資金流（估算）</th>
+            <th scope="col" className="hidden pl-2 font-normal 2xl:table-cell">近 60 日</th>
           </tr>
         </thead>
         <tbody>
@@ -40,39 +42,25 @@ export default function RankingTable({ groups, onSelect, className = '' }) {
             const r = g.returns[period];
             const q = QUADRANTS[g.quadrant];
             return (
-              <tr
-                key={g.ticker}
-                onClick={() => onSelect?.(g.ticker)}
-                className="cursor-pointer border-t border-line/60 hover:bg-ink-800/60"
-              >
-                <td className="py-2 text-xs text-muted num">{i + 1}</td>
-                <td className="pr-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: g.color }} />
-                    <span className="font-semibold text-white">{g.ticker}</span>
-                    <span className="truncate text-xs text-muted">{g.name}</span>
-                  </div>
-                </td>
-                <td className="min-w-28">
-                  <div className="flex items-center gap-2">
-                    <Pct value={r} className="w-16 text-right text-xs sm:text-sm" />
-                    <div className="hidden h-1.5 flex-1 rounded bg-ink-800 sm:block">
-                      <div className={`h-full rounded ${tone(r).bg}`} style={{ width: `${(Math.abs(r) / maxAbs) * 100}%` }} />
-                    </div>
-                  </div>
-                </td>
-                <td className="px-1">
-                  <span className="whitespace-nowrap rounded px-1.5 py-0.5 text-xs" style={{ color: q.color, background: `${q.color}1f` }}>
-                    {q.label}
+              <tr key={g.ticker} onClick={() => onSelect(g.ticker)} className="cursor-pointer border-t border-line/70 text-right hover:bg-ink-850">
+                <td className="num py-2.5 text-left text-sm text-muted">{i + 1}</td>
+                <td className="w-2/5 max-w-0 text-left">
+                  <span className="flex items-baseline gap-2">
+                    <button onClick={(e) => { e.stopPropagation(); onSelect(g.ticker); }} className="font-semibold text-white">{g.ticker}</button>
+                    <span className="truncate text-sm text-muted">{g.name}</span>
                   </span>
                 </td>
-                <td className={`hidden text-xs num sm:table-cell ${tone(g.flow).text}`}>
-                  {g.flow >= 0 ? '+' : ''}
-                  {g.flow.toFixed(2)}σ
+                <td className="px-2 text-left"><Tag color={q.color}>{q.label}</Tag></td>
+                <td className="px-2">
+                  <span className="flex items-center justify-end gap-3">
+                    <span className="hidden h-1.5 flex-1 rounded bg-ink-800 sm:block" aria-hidden>
+                      <span className={`block h-full rounded ${tone(r).bg}`} style={{ width: `${(Math.abs(r) / maxAbs) * 100}%` }} />
+                    </span>
+                    <Pct value={r} className="w-18" />
+                  </span>
                 </td>
-                <td className="hidden 2xl:table-cell">
-                  <Sparkline data={g.spark} width={70} color={tone(g.spark[g.spark.length - 1] - g.spark[0]).hex} />
-                </td>
+                <td className={`num hidden whitespace-nowrap px-2 text-sm sm:table-cell ${Math.abs(g.flow) >= 1 ? tone(g.flow).text : 'text-muted'}`}>{flowWord(g.flow)} {fmtSigned(g.flow, 1)}</td>
+                <td className="hidden pl-2 2xl:table-cell"><span className="inline-block align-middle"><Sparkline data={g.spark} width={70} color={tone(g.spark[g.spark.length - 1] - g.spark[0]).hex} /></span></td>
               </tr>
             );
           })}

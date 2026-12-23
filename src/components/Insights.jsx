@@ -1,44 +1,41 @@
 import { groupByTicker } from '../config/universe.js';
 import { QUADRANTS } from '../quant/indicators.js';
 import { Panel } from './ui.jsx';
+import Icon from './Icon.jsx';
 
 const TONE = {
-  up: 'border-emerald-500/50',
-  down: 'border-red-500/50',
-  warn: 'border-amber-500/50',
-  info: 'border-sky-500/50',
+  up: ['up', 'text-emerald-400'],
+  down: ['down', 'text-red-400'],
+  warn: ['alert', 'text-amber-400'],
+  info: ['up', 'text-sky-400'],
 };
-const ICON = { up: '▲', down: '▼', warn: '!', info: '↻' };
-const ICON_COLOR = { up: 'text-emerald-400', down: 'text-red-400', warn: 'text-amber-400', info: 'text-sky-400' };
 
 export default function Insights({ insights, groups, onSelect }) {
   const count = (q) => groups.filter((g) => g.quadrant === q).length;
   return (
-    <Panel title="今日輪轉摘要" sub="量化模型自動產生">
-      <div className="mb-3 grid grid-cols-4 gap-1.5 text-center">
+    <Panel title="今日輪轉摘要" sub="由價格和成交量自動產生">
+      <dl className="flex border-b border-line/70 pb-3 text-center">
         {['leading', 'improving', 'weakening', 'lagging'].map((q) => (
-          <div key={q} className="rounded-lg border border-line bg-ink-950 py-1.5">
-            <div className="num text-lg font-bold" style={{ color: QUADRANTS[q].color }}>{count(q)}</div>
-            <div className="text-[11px] text-muted">{QUADRANTS[q].label}</div>
+          <div key={q} className="flex flex-1 flex-col-reverse">
+            <dt className="text-sm text-muted">{QUADRANTS[q].label}</dt>
+            <dd className="num text-lg font-semibold" style={{ color: QUADRANTS[q].color }}>{count(q)}</dd>
           </div>
         ))}
-      </div>
-      <ul className="space-y-2">
+      </dl>
+      <ul className="divide-y divide-line/70">
         {insights.map((it, i) => (
-          <li key={i} className={`flex gap-2 border-l-2 pl-3 text-sm leading-relaxed ${TONE[it.tone]}`}>
-            <span className={`num shrink-0 ${ICON_COLOR[it.tone]}`}>{ICON[it.tone]}</span>
-            <span className="text-fg">
-              {it.text}
+          <li key={i} className="flex gap-3 py-2.5">
+            <Icon name={TONE[it.tone][0]} className={`mt-0.5 h-5 w-5 ${TONE[it.tone][1]}`} />
+            <div className="min-w-0">
+              <p className="text-fg">{it.text}</p>
               {it.tickers.length > 0 && (
-                <span className="ml-1 inline-flex flex-wrap gap-1 align-middle">
+                <div className="-ml-1.5 flex flex-wrap">
                   {it.tickers.map((t) => (
-                    <button key={t} onClick={() => onSelect(t)} className="rounded bg-ink-800 px-1.5 text-[11px] text-muted hover:text-white" title={groupByTicker[t]?.name}>
-                      {t}
-                    </button>
+                    <button key={t} onClick={() => onSelect(t)} aria-label={`看 ${groupByTicker[t]?.name ?? t} 詳情`} className="min-h-9 rounded px-1.5 text-sm text-accent hover:underline">{t}</button>
                   ))}
-                </span>
+                </div>
               )}
-            </span>
+            </div>
           </li>
         ))}
       </ul>

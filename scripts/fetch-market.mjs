@@ -1,26 +1,34 @@
-// V4 market-wide job: writes public/data/market.json (radar, good companies, per-stock news).
-// Runs after fetch-data.mjs in `npm run fetch-data`. If it fails, the site still works: the radar
-// panel says the data is missing (it never shows mock companies) — PLAN D-021.
+// Market-wide job: writes public/data/market.json (stocks that fit the trading rule, industry money flow,
+// financial checks, earnings dates, per-stock news). Runs after fetch-data.mjs in `npm run fetch-data`.
+// If it fails, the site keeps the last published file, or says the data is missing. It never shows mock stocks (D-024).
 //
 // Universe:      Nasdaq screener (all US listings): market cap ≥ $1B and ≥ $15M traded per day (20-day average).
 // Industry:      Yahoo industry, cached in industry-map.json; new listings are looked up on the fly.
-// Prices:        Yahoo chart, 1 year daily.   Fundamentals: Yahoo quarterly statements.
-// News:          Yahoo per-symbol RSS for the most traded names + every pick.
+// Prices:        Yahoo chart, 1 year daily; full history only where the all-time record is in doubt.
+// Fundamentals:  Yahoo quarterly statements, once a day.   Earnings dates: Nasdaq calendar, next two weeks.
+// News:          Yahoo per-symbol RSS for the most traded names + every candidate.
 //
-// `node scripts/fetch-market.mjs --save-map` also writes newly found industries back to industry-map.json.
+// Runs hourly in CI. An existing market.json is reused where it saves requests: statements for 20 hours, and
+// everything except news when the market is shut and nothing can have changed. `--full` ignores it.
+// `--save-map` also writes newly found industries back to industry-map.json.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { get, mapLimit, yahooBars, ySym, parseRss, logger } from './lib.mjs';
+import { get, mapLimit, yahooBars, yahooChart, ySym, parseRss, logger } from './lib.mjs';
 import { INDUSTRY_ZH } from './industry-zh.mjs';
-import { classify } from '../src/services/newsClassify.js';
-import { alignTo, stockMetrics, industryRadar, qualityChecks, isPick, MIN_MEMBERS } from '../src/quant/radar.js';
+import { classify, isNews } from '../src/services/newsClassify.js';
+import { alignTo, stockMetrics, industryRadar, qualityChecks, MIN_MEMBERS } from '../src/quant/radar.js';
+import { RULE, candidate, marketGate, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
+import { isIntraday } from '../src/lib/intel.js';
 
 const OUT = new URL('../public/data/market.json', import.meta.url);
 const MAP = new URL('./industry-map.json', import.meta.url);
+const VERSION = 2;
 const MIN_CAP = 1e9;
 const MIN_DOLLAR_VOLUME = 1.5e7;
 const NEWS_TOP = 500;
+const EARNINGS_DAYS = 14;
 const SAVE_MAP = process.argv.includes('--save-map');
+const FULL = SAVE_MAP || process.argv.includes('--full');
 const log = logger('fetch-market');
 
 const SECTOR_ETF = {
@@ -28,20 +36,33 @@ const SECTOR_ETF = {
   'Industrials': 'XLI', 'Basic Materials': 'XLB', 'Utilities': 'XLU', 'Real Estate': 'XLRE', 'Communication Services': 'XLC',
 };
 
-/** If Nasdaq refuses the cloud host, fall back to the symbols saved in industry-map.json. */
-async function loadUniverse(map) {
+async function loadPrevious() {
+  try {
+    const j = JSON.parse(await readFile(OUT, 'utf8'));
+    return !FULL && j.v === VERSION ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+/** If Nasdaq refuses the cloud host, use the previous list, then the symbols saved in industry-map.json. */
+async function loadUniverse(map, prev) {
   try {
     return await fetchUniverse();
   } catch (e) {
-    log(`Nasdaq list failed (${e.message}); using the saved symbol list`);
+    log(`Nasdaq list failed (${e.message}); using the ${prev ? 'previous' : 'saved'} symbol list`);
+    if (prev) return Object.entries(prev.stocks).map(([sym, x]) => ({ sym, ex: x.ex, name: x.name, cap: x.cap == null ? null : x.cap * 1e6, dv: null }));
     return Object.entries(map).map(([sym, [, , name]]) => ({ sym, name: name ?? sym, cap: null, dv: null }));
   }
 }
 
 async function fetchUniverse() {
-  const j = await get('https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true', { timeout: 30000 });
-  const rows = j.data.rows.map((r) => ({
+  // Asked per exchange, because TradingView needs the exchange to open the right stock.
+  const lists = await Promise.all(['NASDAQ', 'NYSE', 'AMEX'].map(async (ex) =>
+    (await get(`https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true&exchange=${ex}`, { timeout: 30000 })).data.rows.map((r) => ({ ...r, ex }))));
+  const rows = lists.flat().map((r) => ({
     sym: r.symbol.trim().replace('/', '.'),
+    ex: r.ex,
     name: cleanName(r.name),
     raw: r.name,
     cap: Number(r.marketCap),
@@ -108,7 +129,7 @@ async function fetchStockNews(symbols) {
       const xml = await get(`https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(ySym(sym))}&region=US&lang=en-US`, { type: 'text', retries: 1 });
       for (const it of parseRss(xml)) {
         const time = new Date(it.pubDate);
-        if (!it.title || PROMO.test(it.title) || !/^https?:\/\//.test(it.link) || Number.isNaN(time.getTime()) || Date.now() - time > 5 * 86400000) continue;
+        if (!it.title || PROMO.test(it.title) || !isNews(it.title) || !/^https?:\/\//.test(it.link) || Number.isNaN(time.getTime()) || Date.now() - time > 5 * 86400000) continue;
         const key = it.title.toLowerCase().replace(/\W+/g, ' ').trim();
         const s = stories.get(key);
         if (s) s.tickers.add(sym);
@@ -128,8 +149,8 @@ async function fetchStockNews(symbols) {
       return keep;
     })
     .map((s, i) => {
-      const { cat, sentiment } = classify(s.title);
-      return { id: `st-${i}`, category: cat === 'macro' || cat === 'sector' ? 'movers' : cat, title: s.title, url: s.url, source: 'Yahoo Finance', time: s.time, tickers: [...s.tickers], sectors: [], sentiment };
+      const cat = classify(s.title);
+      return { id: `st-${i}`, category: cat === 'macro' || cat === 'sector' ? 'movers' : cat, title: s.title, url: s.url, source: 'Yahoo Finance', time: s.time, tickers: [...s.tickers], sectors: [] };
     });
 }
 
@@ -138,84 +159,180 @@ const PROMO = /market (forecast|outlook|size|report|research|to (grow|reach))|\b
 
 const r4 = (x) => (x == null ? null : Math.round(x * 1e4) / 1e4);
 
+/**
+ * Highest close before the 1-year window. Monthly bars settle most cases with one small request: their highs
+ * are an upper bound and their closes a lower bound. Only a close call needs every daily bar.
+ */
+async function recordBefore(sym, from, best, price) {
+  const old = (await yahooChart(sym, 'all', '1mo')).bars.filter((b) => b.date <= from);
+  if (!old.length || Math.max(...old.map((b) => b.rawHigh)) < best) return 0;
+  const seen = Math.max(...old.map((b) => b.raw));
+  if (price < seen * (1 - RULE.near)) return seen;
+  const days = (await yahooChart(sym, 'all')).bars.filter((b) => b.date < from);
+  return days.reduce((m, b) => Math.max(m, b.raw), 0);
+}
+
+/** { SYM: { d: 'YYYY-MM-DD', t: 'pre' | 'post' | null } } for the next two weeks. */
+async function fetchEarnings(today) {
+  const days = [];
+  for (let i = 0; i <= EARNINGS_DAYS; i++) {
+    const d = new Date(Date.parse(today) + i * 86400000);
+    if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10));
+  }
+  const out = {};
+  let fail = 0;
+  await mapLimit(days, 4, async (d) => {
+    try {
+      for (const r of (await get(`https://api.nasdaq.com/api/calendar/earnings?date=${d}`)).data?.rows ?? []) {
+        const sym = r.symbol.trim().replace('/', '.');
+        if (!out[sym] || out[sym].d > d) out[sym] = { d, t: /pre/.test(r.time) ? 'pre' : /after/.test(r.time) ? 'post' : null };
+      }
+    } catch { fail++; }
+  });
+  log(`earnings dates: ${Object.keys(out).length} companies in ${days.length} days${fail ? `, ${fail} days failed` : ''}`);
+  return out;
+}
+
 async function main() {
   const t0 = Date.now();
+  const secs = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
   const map = JSON.parse(await readFile(MAP, 'utf8'));
-  let universe = await loadUniverse(map);
-  const spy = await yahooBars('SPY', '1y');
-  const dates = spy.map((b) => b.date);
-  const bench = alignTo(dates, spy);
+  const prev = await loadPrevious();
+  const spy = await yahooBars('SPY', '2y');
+  const date = spy.at(-1).date;
+  const now = new Date().toISOString();
+  const live = isIntraday(now, date);
+
+  if (prev && !live && !prev.live && prev.date === date) {
+    log(`market shut and ${date} already covered: refreshing news only`);
+    const cands = Object.keys(prev.stocks).filter((k) => prev.stocks[k].s.st);
+    const top = Object.keys(prev.stocks).sort((a, b) => prev.stocks[b].dv - prev.stocks[a].dv).slice(0, NEWS_TOP);
+    const news = await fetchStockNews([...new Set([...cands, ...top])]);
+    if (news.length) await save({ ...prev, generatedAt: now, news });
+    return log(`done in ${secs()}: ${news.length} news`);
+  }
+
+  let universe = await loadUniverse(map, prev);
+  const spy1y = spy.slice(-250);
+  const dates = spy1y.map((b) => b.date);
+  const bench = alignTo(dates, spy1y);
   const benchM = stockMetrics(bench);
-  log(`universe: ${universe.length} stocks, ${dates.length} bars to ${dates.at(-1)}`);
+  const keepStatements = prev && Date.now() - Date.parse(prev.qAt) < 20 * 3600000;
+  log(`universe: ${universe.length} stocks to ${date}${live ? ' (market open)' : ''}${keepStatements ? ', reusing statements' : ''}`);
 
   // Different endpoints, so they can run side by side.
-  const aligned = {};
-  const funds = {};
+  const charts = {};
+  const quality = {};
   let noPrice = 0;
   let noFund = 0;
   await Promise.all([
     classifyIndustries(universe, map),
     mapLimit(universe, 10, async ({ sym }) => {
       try {
-        const bars = await yahooBars(sym, '1y');
+        const c = await yahooChart(sym, '1y');
         // Too new to measure, or no longer trading.
-        if (bars.length < 70 || dates.indexOf(bars.at(-1).date) < dates.length - 3) throw new Error('history');
-        aligned[sym] = alignTo(dates, bars);
+        if (c.bars.length < 70 || dates.indexOf(c.bars.at(-1).date) < dates.length - 3) throw new Error('history');
+        charts[sym] = c;
       } catch { noPrice++; }
     }, 10),
     mapLimit(universe, 8, async ({ sym }) => {
-      try { funds[sym] = await fetchFundamentals(sym); } catch { noFund++; }
-    }, 10),
+      quality[sym] = keepStatements && prev.stocks[sym]?.q;
+      if (quality[sym]) return;
+      try { quality[sym] = { raw: await fetchFundamentals(sym) }; } catch { noFund++; }
+    }, keepStatements ? 0 : 10),
   ]);
-  log(`prices ${Object.keys(aligned).length} (skipped ${noPrice}), fundamentals ${Object.keys(funds).length} (failed ${noFund}), ${((Date.now() - t0) / 1000).toFixed(0)}s`);
-  if (Object.keys(aligned).length < universe.length * 0.7) throw new Error('too many price failures');
+  log(`prices ${Object.keys(charts).length} (skipped ${noPrice}), statements failed ${noFund}, ${secs()}`);
+  if (Object.keys(charts).length < universe.length * 0.7) throw new Error('too many price failures');
 
   // Final liquidity cut and ranking, on the measured 20-day average.
   const fetched = universe.length;
-  for (const u of universe) u.dv = aligned[u.sym] ? stockMetrics(aligned[u.sym]).dv : 0;
-  universe = universe.filter((u) => u.dv >= MIN_DOLLAR_VOLUME).sort((a, b) => b.dv - a.dv);
+  universe = universe
+    .filter((u) => charts[u.sym])
+    .map((u) => {
+      const aligned = alignTo(dates, charts[u.sym].bars);
+      return { ...u, aligned, metrics: stockMetrics(aligned) };
+    })
+    .filter((u) => u.metrics.dv >= MIN_DOLLAR_VOLUME)
+    .sort((a, b) => b.metrics.dv - a.metrics.dv);
   log(`after the 20-day turnover cut: ${universe.length} of ${fetched}`);
+
+  // The trading rule. An unfinished session is left out of every average; only the price is current.
+  const completed = (bars) => (live && bars.at(-1).date === date ? bars.slice(0, -1) : bars);
+  const spyCloses = completed(spy).map((b) => b.raw);
+  const oldest = new Date(Date.parse(date) - RULE.minAgeDays * 86400000).toISOString().slice(0, 10);
+  for (const u of universe) {
+    const { bars, firstTrade } = charts[u.sym];
+    u.closes = completed(bars).map((b) => b.raw);
+    u.live = u.closes.length < bars.length;
+    u.price = bars.at(-1).raw;
+    u.from = bars[0].date;
+    u.rule = candidate({ closes: u.closes, price: u.price, live: u.live, spyCloses });
+    u.vol = atrShare(bars);
+    u.usable = medianTurnover(bars) >= RULE.minTurnover && firstTrade != null && firstTrade <= oldest && !hasBreak(u.closes);
+    if (!u.usable) u.rule = { ...u.rule, status: 0, isNew: false };
+  }
+  // The 1-year high may not be the all-time record: check the older history of everything that is close.
+  const close = universe.filter((u) => u.rule.status);
+  let noRecord = 0;
+  await mapLimit(close, 8, async (u) => {
+    try {
+      u.rule = candidate({ closes: u.closes, price: u.price, live: u.live, spyCloses, oldRecord: await recordBefore(u.sym, u.from, u.rule.record, u.price) });
+      u.exact = true;
+    } catch {
+      noRecord++;
+      u.rule = { ...u.rule, status: 0, isNew: false }; // unknown is never shown as a candidate
+    }
+  }, 20);
+  const cands = universe.filter((u) => u.rule.status);
+  log(`near a 1-year high: ${close.length}, near the all-time record: ${cands.length} (${cands.filter((u) => u.rule.status === 2).length} at it), history failed ${noRecord}, ${secs()}`);
 
   // Industries
   const groups = {};
-  for (const { sym } of universe) if (aligned[sym] && map[sym]) (groups[map[sym][1]] ??= []).push(sym);
+  for (const u of universe) if (map[u.sym]) (groups[map[u.sym][1]] ??= []).push(u);
   const industries = {};
-  for (const [key, syms] of Object.entries(groups)) {
-    if (syms.length < MIN_MEMBERS) continue;
-    const r = industryRadar(syms.map((s) => aligned[s]), bench);
+  for (const [key, members] of Object.entries(groups)) {
+    if (members.length < MIN_MEMBERS) continue;
+    const r = industryRadar(members.map((u) => u.aligned), bench);
     if (!INDUSTRY_ZH[key]) log(`  no Chinese name for industry "${key}"`);
     industries[key] = {
-      name: INDUSTRY_ZH[key] ?? key, etf: SECTOR_ETF[map[syms[0]][0]] ?? null, n: syms.length,
+      name: INDUSTRY_ZH[key] ?? key, etf: SECTOR_ETF[map[members[0].sym][0]] ?? null, n: members.length,
       state: r.state, isNew: r.isNew, z: r4(r.z), dz: r4(r.dz), rs5: r4(r.rs5), rs21: r4(r.rs21), breadth: r4(r.breadth21),
     };
   }
 
+  const [earnings, news] = await Promise.all([
+    fetchEarnings(date),
+    fetchStockNews([...new Set([...cands, ...universe.slice(0, NEWS_TOP)].map((u) => u.sym))]),
+  ]);
+
   // Stocks
   const stocks = {};
-  const picks = [];
-  for (const u of universe) {
-    if (!aligned[u.sym]) continue;
-    const metrics = stockMetrics(aligned[u.sym]);
-    const [sector, industry] = map[u.sym] ?? [];
-    const quality = qualityChecks(funds[u.sym] ?? {}, sector);
-    const pick = isPick({ quality, metrics, industryState: industries[industry]?.state, benchR21: benchM.r21 });
-    if (pick) picks.push(u.sym);
-    stocks[u.sym] = {
-      name: u.name, ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: u.cap == null ? null : Math.round(u.cap / 1e6), price: metrics.price,
-      r1: r4(metrics.r1), r5: r4(metrics.r5), r21: r4(metrics.r21), r63: r4(metrics.r63), above50: metrics.above50, atr: r4(metrics.atr), dv: Math.round(metrics.dv / 1e6), offHigh: r4(metrics.offHigh),
-      q: { asOf: quality.asOf, growth: r4(quality.growth), margin: r4(quality.margin), checks: quality.checks, passed: quality.passed, known: quality.known, good: quality.good },
-      ...(pick ? { pick: true } : {}),
+  for (const { sym, ex, name, cap, metrics: m, rule, vol, usable, exact } of universe) {
+    const [sector, industry] = map[sym] ?? [];
+    const q = quality[sym]?.checks ? quality[sym] : qualityChecks(quality[sym]?.raw ?? {}, sector);
+    stocks[sym] = {
+      name, ...(ex ? { ex } : {}), ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: cap == null ? null : Math.round(cap / 1e6), price: m.price,
+      r1: r4(m.r1), r5: r4(m.r5), r21: r4(m.r21), r63: r4(m.r63), atr: r4(m.atr), dv: Math.round(m.dv / 1e6),
+      q: { asOf: q.asOf, growth: r4(q.growth), margin: r4(q.margin), checks: q.checks, passed: q.passed, known: q.known, good: q.good },
+      // The rule: status, record close (all-time if exact, else 1 year), 200-day average, half-year return, conditions 2 and 3.
+      s: { st: rule.status, ...(rule.isNew ? { isNew: true } : {}), rec: r4(rule.record), exact: Boolean(exact), m200: r4(rule.m200), r126: r4(rule.r126), above: rule.above, strong: rule.strong, vol: r4(vol), usable },
+      ...(earnings[sym] ? { er: earnings[sym] } : {}),
     };
   }
 
-  const news = await fetchStockNews([...new Set([...universe.slice(0, NEWS_TOP).map((u) => u.sym), ...picks])]);
+  const done = completed(spy);
+  const market = { ...marketGate(done.map((b) => b.date), spyCloses), price: spy.at(-1).raw };
+  const size = await save({ v: VERSION, generatedAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, industries, stocks, news });
+  const states = Object.values(industries).reduce((o, i) => ((o[i.state] = (o[i.state] ?? 0) + 1), o), {});
+  log(`done in ${secs()} → public/data/market.json (${size} KB)`);
+  log(`  SPY ${market.up ? 'above' : 'below'} its 200-day average since ${market.since} | ${Object.keys(industries).length} industries`, states, `| ${Object.keys(stocks).length} stocks, ${cands.length} candidates, ${news.length} news`);
+}
 
-  const json = JSON.stringify({ v: 1, generatedAt: new Date().toISOString(), date: dates.at(-1), bench: { r5: r4(benchM.r5), r21: r4(benchM.r21) }, industries, stocks, news });
+async function save(data) {
+  const json = JSON.stringify(data);
   await mkdir(new URL('.', OUT), { recursive: true });
   await writeFile(OUT, json);
-  const states = Object.values(industries).reduce((m, i) => ((m[i.state] = (m[i.state] ?? 0) + 1), m), {});
-  log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s → public/data/market.json (${(json.length / 1024).toFixed(0)} KB)`);
-  log(`  ${Object.keys(industries).length} industries`, states, `| ${Object.keys(stocks).length} stocks, ${picks.length} picks, ${news.length} news`);
+  return (json.length / 1024).toFixed(0);
 }
 
 main().catch((e) => {

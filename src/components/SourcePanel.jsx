@@ -1,59 +1,43 @@
 import { KEYS } from '../services/dataProvider.js';
+import { Modal, Row } from './ui.jsx';
 
-const LABEL = { live: 'LIVE 即時', snapshot: '真實（每日快照）', cache: '快取', mock: '模擬' };
-const PROVIDER = { yahoo: 'Yahoo Finance（免金鑰）', twelvedata: 'Twelve Data' };
-const SECTION = { prices: '行情（日 K）', stocks: '熱力圖成分股', news: '新聞' };
+const LABEL = { live: '即時', snapshot: '真實', cache: '快取', mock: '模擬' };
+const PROVIDER = { yahoo: 'Yahoo Finance', twelvedata: 'Twelve Data' };
 
+/** Where the numbers come from and how old they are; the setup notes for developers come last. */
 export default function SourcePanel({ snapshot, intel, onClose }) {
+  const { sources } = snapshot;
+  const when = (iso) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="panel max-h-[85vh] w-full max-w-lg overflow-y-auto p-5" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center">
-          <h2 className="text-base font-semibold text-white">資料來源與真實 API 設定</h2>
-          <button onClick={onClose} className="ml-auto text-muted hover:text-white">✕</button>
-        </div>
-
-        <table className="mb-4 w-full text-sm">
-          <tbody>
-            {Object.entries(snapshot.sources).map(([k, v]) => (
-              <tr key={k} className="border-t border-line">
-                <td className="py-2 text-muted">{SECTION[k]}</td>
-                <td className="text-right font-medium">{LABEL[v]}</td>
-              </tr>
-            ))}
-            <tr className="border-t border-line">
-              <td className="py-2 text-muted">資金雷達與好公司</td>
-              <td className="text-right font-medium">{intel ? `真實（${Object.keys(intel.stocks).length} 檔，${intel.date}）` : '暫無資料'}</td>
-            </tr>
-          </tbody>
-        </table>
-
-        {snapshot.warnings.length > 0 && (
-          <ul className="mb-4 space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
-            {snapshot.warnings.map((w, i) => <li key={i}>⚠ {w}</li>)}
-          </ul>
-        )}
-
-        {snapshot.provider && (
-          <p className="mb-3 text-xs text-muted">
-            快照產生時間：<span className="num text-fg">{new Date(snapshot.asOf).toLocaleString('zh-TW', { hour12: false })}</span>　行情來源：{PROVIDER[snapshot.provider] ?? snapshot.provider}　新聞：Yahoo Finance、CNBC RSS　股票名單：Nasdaq　產業與財報：Yahoo Finance
-          </p>
-        )}
-
-        <div className="space-y-2 text-sm leading-relaxed text-fg">
-          <p>
-            載入順序：<b>每日快照</b>（GitHub Actions 每個交易日收盤後抓取，免金鑰）→ <b>LIVE</b>（有金鑰時在瀏覽器即時更新）→ <b>快取</b> → <b>模擬</b>。
-          </p>
-          <p>本機要更新快照：執行 <code className="rounded bg-ink-800 px-1">npm run fetch-data</code>。</p>
-          <p>（選用）要在瀏覽器即時更新，在專案根目錄建立 <code className="rounded bg-ink-800 px-1">.env.local</code>：</p>
-          <pre className="overflow-x-auto rounded-lg bg-ink-950 p-3 text-xs text-emerald-300">{`VITE_TWELVEDATA_KEY=你的金鑰   # 日K，twelvedata.com 免費
-VITE_FINNHUB_KEY=你的金鑰      # 新聞+報價，finnhub.io 免費`}</pre>
-          <p className="text-xs text-muted">
-            目前偵測：Twelve Data {KEYS.twelvedata ? '✅ 已設定' : '— 未設定'}；Finnhub {KEYS.finnhub ? '✅ 已設定' : '— 未設定'}。
-            注意：VITE_ 開頭的變數會被打包進前端，公開部署等於公開金鑰。
-          </p>
-        </div>
+    <Modal label="資料來源" onClose={onClose} header={<h2 className="text-lg font-semibold text-white">資料來源</h2>}>
+      <div className="mb-4 divide-y divide-line/70 border-y border-line/70">
+        <Row label="標的、族群、財報">{intel ? `真實，${when(intel.generatedAt)} 更新` : '暫無資料'}</Row>
+        <Row label="指數與板塊行情">{LABEL[sources.prices]}，{when(snapshot.asOf)} 更新</Row>
+        <Row label="新聞">{LABEL[sources.news]}</Row>
       </div>
-    </div>
+
+      {snapshot.warnings.length > 0 && (
+        <ul className="mb-4 space-y-1 text-sm text-amber-200">
+          {snapshot.warnings.map((w, i) => <li key={i}>{w}</li>)}
+        </ul>
+      )}
+
+      <div className="space-y-2 text-sm leading-relaxed text-fg">
+        <p>美股開盤期間每小時更新一次，其他時間每天更新 4 次。排程由 GitHub 執行，有時會晚幾十分鐘到幾小時，請以上面的時間為準。</p>
+        <p>抓不到新資料時，會保留上一次的資料。資料超過 4 天沒有更新，就不列標的。</p>
+        <p className="text-muted">
+          行情、產業、財報與英文新聞：{PROVIDER[snapshot.provider] ?? 'Yahoo Finance'}。中文新聞：鉅亨網。股票名單與財報日：Nasdaq。都是免費來源，可能延遲或有錯，下單前請以券商報價為準。
+        </p>
+      </div>
+
+      <details className="mt-4 border-t border-line/70 pt-3 text-sm text-muted">
+        <summary className="min-h-9 cursor-pointer hover:text-fg">開發設定</summary>
+        <div className="space-y-2 pt-1 leading-relaxed">
+          <p>在本機更新資料：執行 <code className="rounded bg-ink-800 px-1 text-fg">npm run fetch-data</code>。</p>
+          <p>要在瀏覽器即時更新，可在專案根目錄的 <code className="rounded bg-ink-800 px-1 text-fg">.env.local</code> 設定 VITE_TWELVEDATA_KEY 和 VITE_FINNHUB_KEY。VITE_ 開頭的變數會打包進網頁，公開部署等於公開金鑰。</p>
+          <p>目前：Twelve Data {KEYS.twelvedata ? '已設定' : '未設定'}，Finnhub {KEYS.finnhub ? '已設定' : '未設定'}。</p>
+        </div>
+      </details>
+    </Modal>
   );
 }

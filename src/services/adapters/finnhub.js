@@ -11,7 +11,7 @@ export async function fetchNews(apiKey) {
   const raw = await fetchJson(`${BASE}/news?category=general&token=${encodeURIComponent(apiKey)}`);
   if (!Array.isArray(raw)) throw new Error('Finnhub 新聞格式錯誤');
   return raw.slice(0, 80).map((n) => {
-    const { cat, sentiment } = classify(n.headline, n.summary);
+    const cat = classify(n.headline);
     const tickers = (n.related || '').split(',').map((s) => s.trim()).filter(Boolean);
     const sectors = [...new Set(tickers.map((t) => sectorOfStock[t] ?? (groupByTicker[t] ? t : null)).filter(Boolean))];
     return {
@@ -24,7 +24,6 @@ export async function fetchNews(apiKey) {
       time: new Date(n.datetime * 1000).toISOString(),
       tickers,
       sectors,
-      sentiment,
     };
   });
 }

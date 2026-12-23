@@ -1,16 +1,20 @@
 # Fetch real market data, build and deploy to GitHub Pages.
-# Runs: on push to main, by hand, and every weekday after the US close (PLAN D-016 ~ D-018).
+# Runs: on push to main, by hand, hourly while the US market is open, and a few times a day for news (PLAN D-031).
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions". No API keys needed.
 # Optional: add a repo secret TWELVEDATA_KEY to use Twelve Data instead of Yahoo for prices.
-name: Daily data + deploy
+name: Data + deploy
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # 22:15 UTC Mon–Fri ≈ 17:15 New York in winter / 18:15 in summer, after the 16:00 close.
-    - cron: '15 22 * * 1-5'
+    # Hourly through the session in both summer and winter time; the last runs fall after the 16:00 close.
+    # GitHub starts scheduled runs late when it is busy, so odd minutes and a spare closing run.
+    - cron: '43 13-21 * * 1-5'
+    - cron: '23 22 * * 1-5'
+    # Taiwan daytime and weekends: news only, prices are reused.
+    - cron: '13 0,4,8,12 * * *'
 
 permissions:
   contents: read
@@ -32,12 +36,23 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: Fetch daily snapshot
-        # Non-fatal: if the data sources fail, the site still deploys and falls back to mock data (D-017).
+      - name: Restore the last published data
+        # If a source is down this hour, the site keeps the previous numbers with their own time (D-032).
         continue-on-error: true
-        run: npm run fetch-data
+        run: |
+          base="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data"
+          mkdir -p public/data
+          for f in snapshot market; do
+            curl -fsSL --compressed --retry 2 "$base/$f.json" -o "public/data/$f.json" || rm -f "public/data/$f.json"
+          done
+      - name: Fetch index prices and news
+        continue-on-error: true
+        run: node scripts/fetch-data.mjs
         env:
           TWELVEDATA_KEY: ${{ secrets.TWELVEDATA_KEY }}
+      - name: Fetch the whole market
+        continue-on-error: true
+        run: node scripts/fetch-market.mjs
       - run: npm run build
         env:
           # Browser-side live refresh is optional; VITE_ keys become public in the bundle (D-010).

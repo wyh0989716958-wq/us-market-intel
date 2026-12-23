@@ -49,7 +49,7 @@ export default function RRGChart({ groups, onSelect }) {
   return (
     <Panel
       title="相對輪動圖 RRG"
-      sub="vs SPY · 點選看詳情"
+      sub="和 SPY 比，點選看詳情"
       actions={
         <div className="flex flex-wrap gap-2">
           <Seg label="標的範圍" value={universe} onChange={setUniverse} options={[['sector', '11 大板塊'], ['theme', '重點族群'], ['all', '全部']]} />
@@ -58,7 +58,7 @@ export default function RRGChart({ groups, onSelect }) {
       }
     >
       <div ref={boxRef} className="w-full">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full select-none" role="img" aria-label="相對輪動圖" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full select-none" role="group" aria-label="相對輪動圖" onMouseLeave={() => setHover(null)}>
         <rect x={cx} y={PAD} width={W - PAD - cx} height={cy - PAD} fill={QUADRANTS.leading.color} opacity="0.07" />
         <rect x={cx} y={cy} width={W - PAD - cx} height={H - PAD - cy} fill={QUADRANTS.weakening.color} opacity="0.07" />
         <rect x={PAD} y={cy} width={cx - PAD} height={H - PAD - cy} fill={QUADRANTS.lagging.color} opacity="0.07" />
@@ -77,8 +77,8 @@ export default function RRGChart({ groups, onSelect }) {
         <QuadLabel x={W - PAD - 8} y={H - PAD - 10} anchor="end" q="weakening" />
         <QuadLabel x={PAD + 8} y={H - PAD - 10} anchor="start" q="lagging" />
         <QuadLabel x={PAD + 8} y={PAD + 20} anchor="start" q="improving" />
-        <text x={W - PAD} y={H - 10} textAnchor="end" fill="#7d8590" fontSize="12">RS-Ratio（相對強弱）→</text>
-        <text x={PAD} y={PAD - 12} fill="#7d8590" fontSize="12">↑ RS-Momentum（動能）</text>
+        <text x={W - PAD} y={H - 10} textAnchor="end" fill="#7d8590" fontSize="12">相對強弱 →</text>
+        <text x={PAD} y={PAD - 12} fill="#7d8590" fontSize="12">↑ 動能</text>
 
         {ordered.map((g) => {
           const pts = g.trail.slice(-tail);
@@ -89,8 +89,18 @@ export default function RRGChart({ groups, onSelect }) {
               key={g.ticker}
               opacity={dim ? 0.18 : 1}
               className="cursor-pointer transition-opacity"
+              role="button"
+              tabIndex={0}
+              aria-label={`${g.name}，${QUADRANTS[g.quadrant].label}`}
               onMouseEnter={() => setHover(g.ticker)}
-              onClick={() => onSelect?.(g.ticker)}
+              onFocus={() => setHover(g.ticker)}
+              onBlur={() => setHover(null)}
+              onClick={() => onSelect(g.ticker)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onSelect(g.ticker);
+              }}
             >
               <polyline points={pts.map((p) => `${sx(p.ratio)},${sy(p.momentum)}`).join(' ')} fill="none" stroke={g.color} strokeWidth={hover === g.ticker ? 2.5 : 1.6} opacity="0.65" strokeLinejoin="round" />
               {pts.slice(0, -1).map((p, i) => (
@@ -129,8 +139,8 @@ function Tooltip({ g, x, y, W, H }) {
     <g pointerEvents="none">
       <rect x={tx} y={ty} width={w} height={h} rx="8" fill="#0d1117" stroke="#2d3644" />
       <text x={tx + 10} y={ty + 20} fill="#fff" fontSize="13" fontWeight="700">{g.ticker} <tspan fill="#9aa4af" fontWeight="400">{g.name}</tspan></text>
-      <text x={tx + 10} y={ty + 40} fill="#9aa4af" fontSize="11.5">Ratio <tspan fill="#e6edf3">{g.ratio.toFixed(2)}</tspan>  Mom <tspan fill="#e6edf3">{g.momentum.toFixed(2)}</tspan></text>
-      <text x={tx + 10} y={ty + 59} fill={q.color} fontSize="11.5" fontWeight="600">● {q.label} {q.en}</text>
+      <text x={tx + 10} y={ty + 40} fill="#9aa4af" fontSize="12">相對強弱 <tspan fill="#e6edf3">{g.ratio.toFixed(1)}</tspan>　動能 <tspan fill="#e6edf3">{g.momentum.toFixed(1)}</tspan></text>
+      <text x={tx + 10} y={ty + 59} fill={q.color} fontSize="12" fontWeight="600">{q.label}</text>
     </g>
   );
 }
@@ -138,7 +148,7 @@ function Tooltip({ g, x, y, W, H }) {
 function QuadLabel({ x, y, anchor, q }) {
   return (
     <text x={x} y={y} textAnchor={anchor} fill={QUADRANTS[q].color} fontSize="13" fontWeight="700" opacity="0.85">
-      {QUADRANTS[q].label} {QUADRANTS[q].en}
+      {QUADRANTS[q].label}
     </text>
   );
 }
