@@ -93,7 +93,7 @@ export function PhoneTop({ onSearch, onRefresh, loading }) {
     <header className="flex min-h-14 items-center gap-2.5 bg-canvas pl-4 pr-2 md:hidden">
       <Mark /> <span className="mr-auto font-medium">美股情報局</span>
       <button onClick={onRefresh} disabled={loading} aria-label="重新整理" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-sec active:bg-sec2 disabled:opacity-50"><Icon name="refresh" className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} /></button>
-      <button onClick={onSearch} aria-label="找股票" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-sec active:bg-sec2"><Icon name="search" className="h-5 w-5" /></button>
+      <button onClick={onSearch} aria-label="找股票或族群" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-sec active:bg-sec2"><Icon name="search" className="h-5 w-5" /></button>
     </header>
   );
 }
