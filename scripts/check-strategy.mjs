@@ -1,6 +1,6 @@
 // Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
 import { RULE, candidate, judge, marketGate, gateHistory, stopFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
-import { candidates, checklist, gapOf, groupRows, isIntraday, mergeNews, standing, tradingViewUrl } from '../src/lib/intel.js';
+import { candidates, checklist, gapOf, groupNews, groupRows, inPhase, isInflow, isIntraday, mergeNews, moneyStory, phaseKey, standing, tradingViewUrl } from '../src/lib/intel.js';
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
 import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
 import { fillGaps } from './lib.mjs';
@@ -82,6 +82,18 @@ assert(checklist(intel.stocks.UP, intel).map((c) => c.ok).join() === 'true,true,
 assert(standing(intel.stocks.WEAK).text === '半年輸給大盤', 'the watchlist names the failing condition');
 const rows = groupRows(intel, new Set(['WEAK']));
 assert(rows.find((r) => r.key === 'A').cands.length === 2 && rows.find((r) => r.key === 'B').watched[0] === 'WEAK', 'group counts');
+// --- where the money is (V7)
+const more = { ...intel, stocks: { ...intel.stocks, FAR: stock({ price: 95 }, { st: 0 }), FAR2: stock({ price: 60 }, { st: 0 }), DOWN: stock({}, { st: 0, above: false }), STILL: stock({}, { st: 0, vol: 0.01 }) } };
+assert(groupRows(more, new Set()).find((r) => r.key === 'A').near.map((x) => x.sym).join() === 'FAR,FAR2', 'next in line: conditions 2 and 3 hold, only the record is far, nearest first');
+assert(inPhase(rows, 'inflow')[0].key === 'A' && phaseKey({ state: 'inflow', phase: 'cooling' }) === 'cooling', 'the phase wins, older data falls back to its state');
+assert(isInflow({ state: 'neutral', phase: 'warming' }) && !isInflow({ state: 'inflow', phase: 'cooling' }) && !isInflow(undefined), 'what counts as money coming in');
+const flow = (phase, z, z5, f20) => ({ phase, z, z5, f20, w: [] });
+assert(moneyStory(intel) === null, 'data from before V7 has no sectors, so there is no story');
+assert(moneyStory({ sectors: { XLK: flow('inflow', 1, 0, 5), XLI: flow('inflow', 2, 0, 9), XLF: flow('outflow', -1, 0, -3), XLE: flow('warming', 0, 1, 1), XLV: flow('cooling', 0, -1, -1) } }) === '近一個月，資金比平常更往工業、科技走，離開金融。近一週剛流進能源，開始離開醫療保健。', 'the story names the largest move first');
+assert(moneyStory({ sectors: { XLK: flow('neutral', 0, 0, 0) } }) === '近一個月，11 大類的資金都和平常差不多。', 'a quiet market');
+const zh = { id: 'cn-1', lang: 'zh', title: '甲公司得標', time: '2026-12-21T10:00:00Z', tickers: ['UP'], sectors: [] };
+assert(groupNews([zh], intel, 'A').map((n) => n.id).join() === 'cn-1,st-1' && groupNews([zh], intel, 'B').map((n) => n.id).join() === 'st-2', 'stories of one group, Chinese first');
+
 assert(mergeNews([], intel, new Set()).map((n) => n.id).join() === 'st-1', 'only candidate or watched stories are added');
 assert(mergeNews([], intel, new Set(['WEAK'])).length === 2, 'watched stories are added');
 assert(tradingViewUrl('UP', intel.stocks.UP).endsWith('NYSE%3AUP'), 'TradingView links carry the exchange');

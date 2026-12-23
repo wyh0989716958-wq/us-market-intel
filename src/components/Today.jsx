@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react';
-import { candidates, fmtDay, fmtGap, groupRows, isCandidate } from '../lib/intel.js';
-import { marketStatus, timeAgo } from '../lib/format.js';
+import { candidates, fmtDay, fmtGap, isCandidate, isInflow, phaseInfo, phaseKey } from '../lib/intel.js';
+import { fmtNum, marketStatus, timeAgo } from '../lib/format.js';
 import { marketDays } from '../config/calendar.js';
-import { btn, Facts, Head, PageHead, Pct, Tabs, WatchButton } from './ui.jsx';
+import { btn, Facts, Head, PageHead, Pct, Status, Tabs, WatchButton } from './ui.jsx';
 import Icon from './Icon.jsx';
+import { CATEGORIES } from './NewsFeed.jsx';
 import MarketGate from './MarketGate.jsx';
+import MoneyCard from './MoneyCard.jsx';
 
-const SHOW = 12;
+const SHOW = 9;
 const SESSION = { pre: '開盤前公布財報', post: '收盤後公布財報' };
 const WEEKDAY = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 
-/** Home: may I buy today, which stocks to look at first, and what is coming up. */
-export default function Today({ intel, analysis, news, watch, updated, onOpenStock, onSelect, onTab, onSearch }) {
+/** Home answers two questions side by side: where the money is, and which stocks to consider (V7, D-043). */
+export default function Today({ intel, analysis, news, watch, updated, onOpenStock, onOpenGroup, onTab, onSearch }) {
   const now = new Date();
   const title = now.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' }).replace(/^(\d+)月(\d+)日\s*(.+)$/, '$1 月 $2 日，$3');
   return (
@@ -23,20 +25,26 @@ export default function Today({ intel, analysis, news, watch, updated, onOpenSto
         <button onClick={() => onTab('rules')} className={`${btn('primary')} max-md:hidden`}>看買賣規則</button>
       </PageHead>
       <Facts className="mb-5" items={analysis.indices.map((i) => [i.name, <Pct key={i.ticker} value={i.chg} />])} />
-      {intel && <MarketGate intel={intel} />}
-      <div className="mt-8 grid items-start gap-x-6 gap-y-10 lg:grid-cols-[minmax(0,1fr)_300px] nav:grid-cols-[minmax(0,1fr)_340px]">
-        {intel ? <LookFirst {...{ intel, watch, onOpenStock, onTab }} /> : <p className="card px-6 py-10 text-center text-mute">目前沒有全市場資料，所以列不出標的。下次自動更新成功後會恢復。</p>}
-        <div className="grid min-w-0 gap-9">
-          {intel && <Agenda {...{ intel, watch, onOpenStock }} />}
-          <Headlines {...{ news, onTab }} />
-          {intel && <TopGroups {...{ intel, watch, onTab }} />}
-        </div>
+      {intel ? (
+        <>
+          <MarketGate intel={intel} onTab={onTab} />
+          <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+            <MoneyCard {...{ intel, watch, onOpenStock, onOpenGroup, onTab }} />
+            <Picks {...{ intel, watch, onOpenStock, onTab }} />
+          </div>
+        </>
+      ) : (
+        <p className="card px-6 py-10 text-center text-mute">目前沒有全市場資料，所以看不到資金流向和標的。下次自動更新成功後會恢復。</p>
+      )}
+      <div className="mt-10 grid items-start gap-x-10 gap-y-10 lg:grid-cols-2">
+        <Headlines {...{ news, intel, onTab }} />
+        {intel && <Agenda {...{ intel, watch, onOpenStock }} />}
       </div>
     </>
   );
 }
 
-function LookFirst({ intel, watch, onOpenStock, onTab }) {
+function Picks({ intel, watch, onOpenStock, onTab }) {
   const [filter, setFilter] = useState('all');
   const pool = useMemo(
     () => candidates(intel).sort((a, b) => (b.s.isNew ? 1 : 0) - (a.s.isNew ? 1 : 0) || b.s.st - a.s.st || a.gap - b.gap || b.dv - a.dv),
@@ -44,47 +52,51 @@ function LookFirst({ intel, watch, onOpenStock, onTab }) {
   );
   const kinds = [
     ['all', '全部', () => true],
-    ['new', '剛站上', (c) => c.s.isNew],
+    ['flow', '資金流入', (c) => isInflow(intel.industries[c.ind])],
     ['at', '已站上', (c) => c.s.st === 2],
-    ['near', '快到新高', (c) => c.s.st === 1],
     ['good', '好公司', (c) => c.q.good],
-    ['er', '快公布財報', (c) => c.er],
     ['watch', '自選股', (c) => watch.set.has(c.sym)],
   ].map(([k, label, test]) => ({ k, label, test, n: pool.filter(test).length })).filter((x) => x.k === 'all' || x.n);
   const kind = kinds.find((x) => x.k === filter) ?? kinds[0];
   const list = pool.filter(kind.test);
 
+  const up = intel.market.up;
+
   return (
-    <section className="min-w-0">
-      <Head title="先看這些標的" className="mb-1!" />
-      <Tabs minor label="篩選標的" value={kind.k} onChange={setFilter} options={kinds.map((x) => [x.k, `${x.label} ${x.n}`])} className="-ml-1 mb-2" />
+    <section className="card min-w-0 p-5 md:p-6" aria-labelledby="picks-title">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="picks-title" className="text-xl font-medium">{up ? '可以考慮進場的標的' : '可以考慮的標的'}</h2>
+        <button onClick={() => onTab('cands')} className={`${btn('quiet', true)} -mr-4`}>看全部 {pool.length} 檔</button>
+      </div>
+      <p className="mt-2 text-mute">{up ? '大盤條件成立。等 1 小時收盤站上歷史新高，再照腳本買。' : '大盤還沒站回均線，先放進觀察，現在都還不能買。'}</p>
+      <Tabs minor label="篩選標的" value={kind.k} onChange={setFilter} options={kinds.map((x) => [x.k, `${x.label} ${x.n}`])} className="-ml-1 mb-1 mt-3 flex-wrap [&>button]:px-3.5" />
       {list.length ? (
-        <ul className="card px-4 py-1 md:px-5">
-          {list.slice(0, SHOW).map((c) => (
-            <li key={c.sym} onClick={() => onOpenStock(c.sym)} className="group flex cursor-pointer items-center gap-3 border-hair py-3 not-first:border-t md:gap-4">
-              <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sec2">
-                <Icon name={c.s.st === 2 ? 'check' : 'up'} className="h-5 w-5" />
-                {c.s.isNew && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface bg-[#1a9e4b]" />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <button onClick={(e) => { e.stopPropagation(); onOpenStock(c.sym); }} className="max-w-full truncate text-left font-medium underline-offset-4 group-hover:underline">{c.sym}<span className="ml-2 font-normal text-mute">{c.name}</span></button>
-                <span className="block truncate text-sm text-mute">
-                  <span className="mr-2 text-ink">{c.s.isNew ? '剛站上' : c.s.st === 2 ? '已站上' : `還差 ${fmtGap(c.gap)}`}</span>
-                  {intel.industries[c.ind]?.name ?? '未分類'}{c.er && `，${fmtDay(c.er.d)} 財報`}
+        <ul>
+          {list.slice(0, SHOW).map((c) => {
+            const ind = intel.industries[c.ind];
+            const at = c.s.st === 2;
+            return (
+              <li key={c.sym} onClick={() => onOpenStock(c.sym)} className="group flex cursor-pointer items-center gap-3 border-hair py-2 not-first:border-t">
+                <span className="min-w-0 flex-1">
+                  <button onClick={(e) => { e.stopPropagation(); onOpenStock(c.sym); }} className="block max-w-full truncate text-left font-medium underline-offset-4 group-hover:underline">{c.sym}<span className="ml-2 font-normal text-mute">{c.name}</span></button>
+                  <span className="flex min-w-0 gap-2.5 text-sm text-mute">
+                    <span className="truncate">{ind?.name ?? '未分類'}</span>
+                    {ind && phaseKey(ind) !== 'neutral' && <Status color={phaseInfo(ind).color}>{phaseInfo(ind).label}</Status>}
+                    {c.er && <Status color="#c98a00" className="max-nav:hidden">{fmtDay(c.er.d)} 財報</Status>}
+                  </span>
                 </span>
-              </span>
-              <span className="num text-right">
-                {c.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                <Pct value={c.r1} digits={1} className="block text-sm" />
-              </span>
-              <WatchButton sym={c.sym} watch={watch} />
-            </li>
-          ))}
+                <span className="num shrink-0 text-right">
+                  {fmtNum(c.price)}
+                  <span className="block text-sm"><Status color={at ? '#1a9e4b' : '#2f7de1'}>{c.s.isNew ? '剛站上' : at ? '已站上' : `差 ${fmtGap(c.gap)}`}</Status></span>
+                </span>
+                <WatchButton sym={c.sym} watch={watch} />
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="card px-6 py-10 text-center text-mute">今天沒有股票符合策略條件。</p>
+        <p className="py-10 text-center text-mute">今天沒有股票符合策略條件。</p>
       )}
-      <button onClick={() => onTab('cands')} className={`${btn()} mt-3`}>看全部 {pool.length} 檔</button>
     </section>
   );
 }
@@ -129,37 +141,26 @@ function Agenda({ intel, watch, onOpenStock }) {
   );
 }
 
-function Headlines({ news, onTab }) {
-  const list = news.filter((n) => n.lang !== 'en').slice(0, 5);
+/** Half market, half stocks: by time alone, columns about AI push rates and inflation off the list. */
+function Headlines({ news, intel, onTab }) {
+  const zh = news.filter((n) => n.lang !== 'en');
+  const macro = zh.filter((n) => n.category === 'macro').slice(0, 3);
+  const stocks = zh.filter((n) => n.category !== 'macro' && (!intel || n.tickers.some((t) => intel.stocks[t]))).slice(0, 3);
+  const list = [...macro, ...stocks].sort((a, b) => b.time.localeCompare(a.time));
   return (
     <section>
       <Head title="最新新聞"><button onClick={() => onTab('news')} className={`${btn('quiet', true)} -mr-4`}>全部新聞</button></Head>
       <ul>
-        {list.map((n) => (
-          <li key={n.id} className="border-hair py-2.5 not-first:border-t first:pt-0">
-            <a href={n.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{n.title}</a>
-            <span className="block text-sm text-mute">{timeAgo(n.time)}，{n.source}</span>
-          </li>
-        ))}
+        {list.map((n) => {
+          const cat = CATEGORIES.find((c) => c.key === n.category);
+          return (
+            <li key={n.id} className="border-hair py-2.5 not-first:border-t first:pt-0">
+              <a href={n.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{n.title}</a>
+              <span className="mt-0.5 flex gap-3 text-sm text-mute">{cat && <Status color={cat.color}>{cat.label}</Status>}{timeAgo(n.time)}，{n.source}</span>
+            </li>
+          );
+        })}
         {!list.length && <li className="text-sm text-mute">目前沒有新聞。</li>}
-      </ul>
-    </section>
-  );
-}
-
-function TopGroups({ intel, watch, onTab }) {
-  const rows = useMemo(() => groupRows(intel, watch.set).filter((r) => r.cands.length).sort((a, b) => b.cands.length - a.cands.length || b.at - a.at).slice(0, 5), [intel, watch.set]);
-  return (
-    <section>
-      <Head title="標的最多的族群"><button onClick={() => onTab('groups')} className={`${btn('quiet', true)} -mr-4`}>全部族群</button></Head>
-      <ul>
-        {rows.map((r) => (
-          <li key={r.key} className="flex items-baseline justify-between gap-4 border-hair py-2 not-first:border-t first:pt-0">
-            <span className="truncate">{r.name}</span>
-            <span className="num shrink-0 font-medium">{r.cands.length} 檔</span>
-          </li>
-        ))}
-        {!rows.length && <li className="text-sm text-mute">目前沒有族群有標的。</li>}
       </ul>
     </section>
   );

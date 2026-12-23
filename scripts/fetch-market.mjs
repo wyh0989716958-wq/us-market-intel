@@ -16,7 +16,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { get, mapLimit, yahooBars, yahooChart, ySym, parseRss, logger } from './lib.mjs';
 import { INDUSTRY_ZH } from './industry-zh.mjs';
 import { classify, isNews } from '../src/services/newsClassify.js';
-import { alignTo, stockMetrics, industryRadar, qualityChecks, MIN_MEMBERS } from '../src/quant/radar.js';
+import { alignTo, blockEnds, stockMetrics, industryRadar, qualityChecks, MIN_MEMBERS } from '../src/quant/radar.js';
 import { RULE, candidate, marketGate, gateHistory, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
 import { isIntraday } from '../src/lib/intel.js';
 
@@ -203,7 +203,8 @@ async function main() {
   const now = new Date().toISOString();
   const live = isIntraday(now, date);
 
-  if (prev && !live && !prev.live && prev.date === date) {
+  // `sectors` came with V7: without it the prices have to be read once more.
+  if (prev?.sectors && !live && !prev.live && prev.date === date) {
     log(`market shut and ${date} already covered: refreshing news only`);
     const cands = Object.keys(prev.stocks).filter((k) => prev.stocks[k].s.st);
     const top = Object.keys(prev.stocks).sort((a, b) => prev.stocks[b].dv - prev.stocks[a].dv).slice(0, NEWS_TOP);
@@ -286,19 +287,26 @@ async function main() {
   const cands = universe.filter((u) => u.rule.status);
   log(`near a 1-year high: ${close.length}, near the all-time record: ${cands.length} (${cands.filter((u) => u.rule.status === 2).length} at it), history failed ${noRecord}, ${secs()}`);
 
-  // Industries
-  const groups = {};
-  for (const u of universe) if (map[u.sym]) (groups[map[u.sym][1]] ??= []).push(u);
-  const industries = {};
-  for (const [key, members] of Object.entries(groups)) {
-    if (members.length < MIN_MEMBERS) continue;
+  // Money flow, per industry and for the 11 sectors
+  const flowOf = (members) => {
     const r = industryRadar(members.map((u) => u.aligned), bench);
-    if (!INDUSTRY_ZH[key]) log(`  no Chinese name for industry "${key}"`);
-    industries[key] = {
-      name: INDUSTRY_ZH[key] ?? key, etf: SECTOR_ETF[map[members[0].sym][0]] ?? null, n: members.length,
-      state: r.state, isNew: r.isNew, z: r4(r.z), dz: r4(r.dz), rs5: r4(r.rs5), rs21: r4(r.rs21), breadth: r4(r.breadth21),
+    return {
+      n: members.length, state: r.state, phase: r.phase, isNew: r.isNew, z: r4(r.z), dz: r4(r.dz), z5: r4(r.z5),
+      rs5: r4(r.rs5), rs21: r4(r.rs21), breadth: r4(r.breadth21),
+      f5: Math.round(r.f5 / 1e6), f20: Math.round(r.f20 / 1e6), w: r.weeks.map((x) => Math.round(x * 10) / 10),
     };
+  };
+  const groupBy = (keyOf) => {
+    const out = {};
+    for (const u of universe) if (map[u.sym] && keyOf(map[u.sym])) (out[keyOf(map[u.sym])] ??= []).push(u);
+    return Object.entries(out).filter(([, members]) => members.length >= MIN_MEMBERS);
+  };
+  const industries = {};
+  for (const [key, members] of groupBy(([, industry]) => industry)) {
+    if (!INDUSTRY_ZH[key]) log(`  no Chinese name for industry "${key}"`);
+    industries[key] = { name: INDUSTRY_ZH[key] ?? key, etf: SECTOR_ETF[map[members[0].sym][0]] ?? null, ...flowOf(members) };
   }
+  const sectors = Object.fromEntries(groupBy(([sector]) => SECTOR_ETF[sector]).map(([etf, members]) => [etf, flowOf(members)]));
 
   const [earnings, news] = await Promise.all([
     fetchEarnings(date),
@@ -322,8 +330,8 @@ async function main() {
 
   const done = completed(spy);
   const market = { ...marketGate(done.map((b) => b.date), spyCloses), price: spy.at(-1).raw, history: gateHistory(done.map((b) => b.date), spyCloses) };
-  const size = await save({ v: VERSION, generatedAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, industries, stocks, news });
-  const states = Object.values(industries).reduce((o, i) => ((o[i.state] = (o[i.state] ?? 0) + 1), o), {});
+  const size = await save({ v: VERSION, generatedAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, weeks: blockEnds(dates.length - 1).map((i) => dates[i]), sectors, industries, stocks, news });
+  const states = Object.values(industries).reduce((o, i) => ((o[i.phase] = (o[i.phase] ?? 0) + 1), o), {});
   log(`done in ${secs()} → public/data/market.json (${size} KB)`);
   log(`  SPY ${market.up ? 'above' : 'below'} its 200-day average since ${market.since} | ${Object.keys(industries).length} industries`, states, `| ${Object.keys(stocks).length} stocks, ${cands.length} candidates, ${news.length} news`);
 }

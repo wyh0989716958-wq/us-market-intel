@@ -2,13 +2,20 @@
 // Imported by the fetch job too, so keep it free of browser-only code.
 
 import { closeMinute } from '../config/calendar.js';
+import { SECTORS } from '../config/universe.js';
 
-export const STATES = {
-  inflow: { label: '資金流入', color: '#1a9e4b' },
-  warming: { label: '開始升溫', color: '#2f7de1' },
+/** The round trip of money through a group, in order (V7, D-044). */
+export const PHASES = {
+  warming: { label: '剛開始流入', color: '#2f7de1' },
+  inflow: { label: '流入', color: '#1a9e4b' },
+  cooling: { label: '開始流出', color: '#c98a00' },
+  outflow: { label: '流出', color: '#d73a49' },
   neutral: { label: '持平', color: '#a39b92' },
-  outflow: { label: '資金流出', color: '#d73a49' },
 };
+/** Data published before V7 has no phase yet; its four states are a subset of the phases. */
+export const phaseKey = (i) => i.phase ?? i.state;
+export const phaseInfo = (i) => PHASES[phaseKey(i)] ?? PHASES.neutral;
+export const isInflow = (i) => Boolean(i) && (phaseKey(i) === 'inflow' || phaseKey(i) === 'warming');
 
 export const CHECKS = [
   { key: 'growth', label: '營收成長', rule: '最新一季營收比去年同季多 10% 以上' },
@@ -18,6 +25,7 @@ export const CHECKS = [
   { key: 'debt', label: '負債可控', rule: '現金多於負債，或負債不超過股東權益' },
 ];
 
+export const REACH = 0.12; // farther than this from the high is not "on its way" yet
 const MIN_VOL = 0.025; // same as RULE.minAtr: the default list only holds stocks that move enough (D-029)
 
 /** A 5,000% growth rate only says last year's base was tiny. */
@@ -42,7 +50,8 @@ export function candidates(intel, { calm = false } = {}) {
 export function standing(x) {
   if (x.s.st === 2) return { text: '站上新高', color: '#1a9e4b' };
   if (x.s.st === 1) return { text: `差 ${fmtGap(gapOf(x))} 到新高`, color: '#2f7de1' };
-  const why = !x.s.above ? '在 200 日均線下' : !x.s.strong ? '半年輸給大盤' : `離高點 ${(gapOf(x) * 100).toFixed(0)}%`;
+  const gap = gapOf(x); // a price that would have to double says enough without the number
+  const why = !x.s.above ? '在 200 日均線下' : !x.s.strong ? '半年輸給大盤' : gap > 1 ? '離高點很遠' : `離高點 ${(gap * 100).toFixed(0)}%`;
   return { text: x.s.usable ? why : '不適用這套策略', color: '#a39b92' };
 }
 
@@ -60,19 +69,57 @@ export function checklist(x, intel) {
   ];
 }
 
-/** Industries with their candidates, good companies and the watched symbols inside each. */
+/** Passes conditions 2 and 3 and moves enough; only the record is still more than 5% away. */
+const onlyFar = (x) => x.s.usable && x.s.st === 0 && x.s.above && x.s.strong && movesEnough(x);
+
+/** Industries with their candidates, the next in line, good companies and the watched symbols inside each. */
 export function groupRows(intel, watchSet, options) {
   const by = {};
-  const slot = (k) => (by[k] ??= { cands: [], good: [], watched: [] });
+  const slot = (k) => (by[k] ??= { cands: [], near: [], good: [], watched: [] });
   for (const c of candidates(intel, options)) if (c.ind) slot(c.ind).cands.push(c);
-  for (const [sym, x] of Object.entries(intel.stocks)) if (x.ind && x.q.good) slot(x.ind).good.push({ sym, ...x, gap: gapOf(x) });
+  for (const [sym, x] of Object.entries(intel.stocks)) {
+    if (!x.ind) continue;
+    if (x.q.good) slot(x.ind).good.push({ sym, ...x, gap: gapOf(x) });
+    if (onlyFar(x)) slot(x.ind).near.push({ sym, ...x, gap: gapOf(x) });
+  }
   for (const sym of watchSet) if (intel.stocks[sym]?.ind) slot(intel.stocks[sym].ind).watched.push(sym);
   return Object.entries(intel.industries).map(([key, i]) => {
-    const g = by[key] ?? { cands: [], good: [], watched: [] };
+    const g = by[key] ?? { cands: [], near: [], good: [], watched: [] };
     g.cands.sort((a, b) => a.gap - b.gap || b.dv - a.dv);
     g.good.sort((a, b) => b.dv - a.dv);
+    g.near.sort((a, b) => a.gap - b.gap);
     return { key, ...i, ...g, at: g.cands.filter((c) => c.s.st === 2).length };
   });
+}
+
+const FLOW_ORDER = {
+  warming: (a, b) => (b.z5 ?? b.z) - (a.z5 ?? a.z),
+  inflow: (a, b) => (b.f20 ?? b.z) - (a.f20 ?? a.z),
+  cooling: (a, b) => (a.z5 ?? a.z) - (b.z5 ?? b.z),
+  outflow: (a, b) => (a.f20 ?? a.z) - (b.f20 ?? b.z),
+  neutral: (a, b) => b.z - a.z,
+};
+/** Rows (industries or sectors) of one phase, the biggest move first. */
+export const inPhase = (rows, phase) => rows.filter((r) => phaseKey(r) === phase).sort(FLOW_ORDER[phase]);
+
+export const sectorRows = (intel) => SECTORS.filter((s) => intel.sectors?.[s.ticker]).map((s) => ({ key: s.ticker, name: s.name, ...intel.sectors[s.ticker] }));
+
+/** One or two sentences about the 11 sectors. Null when the data is older than V7. */
+export function moneyStory(intel) {
+  const rows = sectorRows(intel);
+  if (!rows.length) return null;
+  const names = (phase, n) => inPhase(rows, phase).slice(0, n).map((r) => r.name).join('、');
+  const [into, out, warm, cool] = [names('inflow', 3), names('outflow', 3), names('warming', 2), names('cooling', 2)];
+  const month = into && out ? `近一個月，資金比平常更往${into}走，離開${out}。` : into ? `近一個月，資金比平常更往${into}走。` : out ? `近一個月，資金離開${out}，沒有集中到哪個大類。` : '近一個月，11 大類的資金都和平常差不多。';
+  const week = warm && cool ? `近一週剛流進${warm}，開始離開${cool}。` : warm ? `近一週剛流進${warm}。` : cool ? `近一週開始離開${cool}。` : '';
+  return month + week;
+}
+
+/** Latest stories that are mostly about stocks of this industry, Chinese ones first. */
+export function groupNews(news, intel, key, n = 3) {
+  const about = (x) => x.tickers.filter((t) => intel.stocks[t]?.ind === key).length / x.tickers.length >= 0.5;
+  const mine = [...new Map([...news, ...intel.news.map((x) => ({ ...x, lang: 'en' }))].filter(about).map((x) => [x.title, x])).values()];
+  return mine.sort((a, b) => (a.lang === 'en') - (b.lang === 'en') || b.time.localeCompare(a.time)).slice(0, n);
 }
 
 const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

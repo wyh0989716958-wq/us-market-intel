@@ -1,45 +1,42 @@
 import { fmtNum, fmtSigned } from '../lib/format.js';
 import { fmtDay } from '../lib/intel.js';
 import Icon from './Icon.jsx';
-import GateChart from './GateChart.jsx';
 
-/** Condition 4 of the rule decides whether anything may be bought, so it comes before every list (D-028). */
-export default function MarketGate({ intel }) {
+/** Condition 4 of the rule decides whether anything may be bought, so it stands above every list (D-028). */
+export default function MarketGate({ intel, onTab }) {
   const m = intel.market;
-  const gap = m.close / m.m200 - 1;
-  const color = m.up ? '#1a9e4b' : '#c98a00';
-  const since = m.since ? `，從 ${fmtDay(m.since)} 開始` : '';
+  const gap = m.up ? m.close / m.m200 - 1 : m.m200 / m.close - 1;
+  const since = m.since ? `從 ${fmtDay(m.since)} 起` : '';
+  const facts = [
+    [`SPY ${fmtDay(m.date)} 收盤`, fmtNum(m.close)],
+    ['200 日均線', fmtNum(m.m200)],
+    [m.up ? '高出均線' : '離均線還差', m.up ? `${fmtSigned(gap * 100, 1)}%` : `${(gap * 100).toFixed(1)}%`],
+    ...(intel.live ? [['盤中現價', fmtNum(m.price)]] : []),
+  ];
 
   return (
-    <section className="card grid items-center gap-x-10 gap-y-6 p-5 md:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]" aria-label="大盤燈號">
-      <div className="min-w-0">
-        <div className="flex items-center gap-4">
-          <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sec2">
-            <Icon name={m.up ? 'check' : 'pause'} className="h-6 w-6" />
-            <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface" style={{ background: color }} />
-          </span>
+    <section className="card flex flex-wrap items-center gap-x-8 gap-y-4 px-5 py-4 md:px-6" aria-label="大盤燈號">
+      <div className="flex min-w-0 flex-1 basis-80 items-center gap-4">
+        <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sec2">
+          <Icon name={m.up ? 'check' : 'pause'} className="h-6 w-6" />
+          <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface" style={{ background: m.up ? '#1a9e4b' : '#c98a00' }} />
+        </span>
+        <div className="min-w-0">
           <h2 className="text-xl font-medium">{m.up ? '可以找買點' : '先觀察，不買'}</h2>
+          <p className="mt-0.5 text-sm text-mute">
+            {m.up ? `大盤${since}收在 200 日均線上。四項條件都成立的股票，才照腳本買。` : `大盤${since}收在 200 日均線下，SPY 收盤站回 ${fmtNum(m.m200)} 以上才能買。`}
+            <a href="#more" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onTab('more'); }} className="ml-1 whitespace-nowrap text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">看走勢</a>
+          </p>
         </div>
-        <p className="mt-3 text-mute">
-          {m.up ? `大盤收在 200 日均線上${since}。四項條件都成立的股票，才照腳本買。` : `大盤收在 200 日均線下${since}。SPY 收盤站回 ${fmtNum(m.m200)} 以上才能買，現在的名單先當觀察名單。`}
-        </p>
-        <dl className="mt-3 divide-y divide-hair border-t border-hair">
-          <Line label={`SPY ${fmtDay(m.date)} 收盤`}>{fmtNum(m.close)}</Line>
-          <Line label="200 日均線">{fmtNum(m.m200)}</Line>
-          <Line label={gap >= 0 ? '高出均線' : '離均線還差'}>{gap >= 0 ? `${fmtSigned(gap * 100, 1)}%` : `${((m.m200 / m.close - 1) * 100).toFixed(1)}%`}</Line>
-          {intel.live && <Line label="SPY 現價（盤中）">{fmtNum(m.price)}</Line>}
-        </dl>
       </div>
-      {m.history && <GateChart history={m.history} since={m.since} up={m.up} />}
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-2 max-sm:w-full sm:flex">
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt className="whitespace-nowrap text-sm text-mute">{label}</dt>
+            <dd className="num text-lg font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
-  );
-}
-
-function Line({ label, children }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="text-sm text-mute">{label}</dt>
-      <dd className="num font-medium">{children}</dd>
-    </div>
   );
 }

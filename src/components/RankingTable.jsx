@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import { PERIODS, QUADRANTS } from '../quant/indicators.js';
 import { useSettings } from '../lib/settings.jsx';
-import { fmtSigned } from '../lib/format.js';
 import Sparkline from './Sparkline.jsx';
 import { Block, Tabs, Pct, Status } from './ui.jsx';
-
-const flowWord = (x) => (x >= 1 ? '流入' : x <= -1 ? '流出' : '持平');
 
 export default function RankingTable({ groups, onSelect }) {
   const [period, setPeriod] = useState('1W');
@@ -33,7 +30,6 @@ export default function RankingTable({ groups, onSelect }) {
             <th scope="col" className="text-left font-normal">名稱</th>
             <th scope="col" className="px-2 text-left font-normal">象限</th>
             <th scope="col" className="px-2 pr-4 font-normal sm:pr-2">漲跌</th>
-            <th scope="col" className="hidden px-2 font-normal sm:table-cell" title="近 20 日用股價和成交金額估算，和自己過去比相差幾個標準差">資金流（估算）</th>
             <th scope="col" className="hidden px-5 font-normal lg:table-cell">近 60 日</th>
           </tr>
         </thead>
@@ -59,7 +55,6 @@ export default function RankingTable({ groups, onSelect }) {
                     <Pct value={r} className="w-18" />
                   </span>
                 </td>
-                <td className={`num hidden whitespace-nowrap px-2 pr-4 lg:pr-2 text-sm sm:table-cell ${Math.abs(g.flow) >= 1 ? tone(g.flow).text : 'text-mute'}`}>{flowWord(g.flow)} {fmtSigned(g.flow, 1)}</td>
                 <td className="hidden px-5 lg:table-cell"><span className="inline-block align-middle"><Sparkline data={g.spark} width={70} color={tone(g.spark[g.spark.length - 1] - g.spark[0]).hex} /></span></td>
               </tr>
             );

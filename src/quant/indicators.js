@@ -76,14 +76,3 @@ export function periodReturn(bars, period) {
   }
   return bars[n - 1].close / start.close - 1;
 }
-
-/**
- * Money-flow proxy: 20-day sum of (daily return × dollar volume), z-scored vs its own history.
- * Clearly labelled "估算" in the UI.
- */
-export function flowScore(bars) {
-  const raw = bars.map((b, i) => (i === 0 ? 0 : (b.close / bars[i - 1].close - 1) * b.close * b.volume));
-  const cum = raw.map((_, i) => (i < 19 ? null : raw.slice(i - 19, i + 1).reduce((a, c) => a + c, 0)));
-  const z = rollingZ(cum, Math.min(200, cum.length - 20));
-  return z[z.length - 1] ?? 0;
-}

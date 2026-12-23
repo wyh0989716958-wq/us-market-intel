@@ -1,5 +1,5 @@
 // Checks for the V4 radar and quality screen, on synthetic data with a known answer.
-import { alignTo, industryRadar, stockMetrics, qualityChecks } from '../src/quant/radar.js';
+import { alignTo, blockEnds, industryRadar, phaseOf, stockMetrics, qualityChecks } from '../src/quant/radar.js';
 
 let failures = 0;
 const assert = (cond, msg) => {
@@ -32,10 +32,26 @@ assert(old.state === 'inflow' && !old.isNew, `long outperformance should be infl
 const cold = industryRadar(group((i) => (i > N - 20 ? -0.008 : 0)), bench);
 assert(cold.state === 'outflow', `underperformance should be outflow, got ${cold.state}`);
 
+// --- V7: where the money is in its round trip
+const late = (before, lastWeek) => industryRadar(group((i) => (i > N - 6 ? lastWeek : i > N - 26 ? before : 0)), bench);
+const [arriving, leaving] = [late(-0.004, 0.012), late(0.008, -0.012)];
+assert(arriving.phase === 'warming', `a strong week after weak ones is "just arriving", got ${arriving.phase}`);
+assert(leaving.phase === 'cooling', `a weak week after strong ones is "starting to leave", got ${leaving.phase}`);
+assert(old.phase === 'inflow' && cold.phase === 'outflow', `steady moves keep their phase, got ${old.phase} and ${cold.phase}`);
+assert(cold.f20 < 0 && cold.f5 < 0 && old.f20 > 0, 'the size of the flow has the right sign');
+assert(leaving.weeks.length === 8 && leaving.weeks.at(-1) <= -0.75 && leaving.weeks.at(-3) >= 0.75, `weekly history, oldest first, got ${leaving.weeks.map((x) => x.toFixed(1))}`);
+assert(blockEnds(249).join() === '214,219,224,229,234,239,244,249', 'eight 5-day blocks that end today');
+const still = { z: 0, f20: 0, rs21: 0, breadth21: 0.5, z5: 0, f5: 0, rs5: 0, breadth5: 0.5 };
+const [in20, out20, in5, out5] = [{ z: 1, f20: 9, rs21: 0.02 }, { z: -1, f20: -9, rs21: -0.02 }, { z5: 1, f5: 9, rs5: 0.01 }, { z5: -1, f5: -9, rs5: -0.01 }];
+for (const [parts, want] of [[[], 'neutral'], [[in20], 'inflow'], [[in20, in5], 'inflow'], [[in20, out5], 'cooling'], [[in5], 'warming'], [[out20, in5], 'warming'], [[out5], 'cooling'], [[out20], 'outflow'], [[out20, out5], 'outflow']])
+  assert(phaseOf(Object.assign({}, still, ...parts)) === want, `${JSON.stringify(parts)} should be ${want}`);
+assert(phaseOf({ ...still, ...in20, rs21: -0.01 }) === 'neutral' && phaseOf({ ...still, ...in5, breadth5: 0.3 }) === 'neutral', 'money in a few giants is not a move of the group');
+assert(phaseOf({ ...still, ...in20, f20: -9 }) === 'neutral' && phaseOf({ ...still, ...out5, f5: 9 }) === 'neutral', 'losing less than usual is not an inflow, gaining less is not an outflow');
+
 // One mega-cap surging while the rest lag must not count as an industry inflow.
 const lone = group((i) => (i > N - 20 ? -0.002 : 0), 7);
 lone.push(alignTo(dates, make((i) => (i > N - 20 ? 0.02 : 0), 5e7)));
-assert(industryRadar(lone, bench).state !== 'inflow', 'a single mega-cap must not turn the industry to inflow');
+assert(industryRadar(lone, bench).state !== 'inflow' && !['inflow', 'warming'].includes(industryRadar(lone, bench).phase), 'a single mega-cap must not turn the industry to inflow');
 
 // A market-wide move is not rotation: most random industries stay neutral.
 const states = Array.from({ length: 60 }, () => industryRadar(group(() => 0), bench).state);

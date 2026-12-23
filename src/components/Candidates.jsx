@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { STATES, candidates, fmtDay, fmtGap, tvSymbol } from '../lib/intel.js';
+import { candidates, fmtDay, fmtGap, isInflow, phaseInfo, tvSymbol } from '../lib/intel.js';
 import { fmtNum } from '../lib/format.js';
 import { btn, Check, PageHead, Pct, Status, Tabs, Tag, WatchButton } from './ui.jsx';
 import Icon from './Icon.jsx';
@@ -14,17 +14,18 @@ const SORTS = {
 
 /** Every US stock that fits the trading rule, at a record or within 5% of one (D-028, D-029). */
 export default function Candidates({ intel, watch, group, onGroupChange, onOpenStock, onShowGroups, onShowRules, onToast }) {
+  const [flow, setFlow] = useState(false);
   const [good, setGood] = useState(false);
   const [calm, setCalm] = useState(false);
   const [sort, setSort] = useState('gap');
 
-  const pool = useMemo(() => candidates(intel, { calm }).filter((c) => !good || c.q.good), [intel, calm, good]);
+  const pool = useMemo(() => candidates(intel, { calm }).filter((c) => (!good || c.q.good) && (!flow || isInflow(intel.industries[c.ind]))), [intel, calm, good, flow]);
   const groups = useMemo(() => {
     const n = {};
     for (const c of pool) if (intel.industries[c.ind]) n[c.ind] = (n[c.ind] ?? 0) + 1;
     const all = Object.entries(n).sort((a, b) => b[1] - a[1]);
     const top = all.slice(0, TOP_GROUPS);
-    // A group chosen on the groups page stays visible even when it is not one of the largest.
+    // A group chosen on the money-flow page stays visible even when it is not one of the largest.
     if (group && !top.some(([k]) => k === group)) top.push([group, n[group] ?? 0]);
     return { top, more: all.length > TOP_GROUPS, count: all.length };
   }, [pool, intel, group]);
@@ -54,18 +55,20 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
           <Tabs label="族群" value={group ?? ''} onChange={(v) => onGroupChange(v || null)} options={[['', '全部族群'], ...groups.top.map(([k, n]) => [k, `${intel.industries[k].name} ${n}`])]} className="min-w-0" />
           {groups.more && <button onClick={onShowGroups} className={`${btn('quiet', true)} max-lg:hidden`}>全部 {groups.count} 個</button>}
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
+          <Check on={flow} onChange={setFlow}>只看資金流入</Check>
           <Check on={good} onChange={setGood}>只看好公司</Check>
           <Check on={calm} onChange={setCalm}>含低波動</Check>
         </div>
       </div>
 
+      {flow && <p className="mb-2 text-sm text-mute">資金流入：所屬族群近一個月流入，或近一週剛開始流入。這只是方向，過去的測試中，流入的族群報酬沒有穩定比較好。</p>}
       {good && <p className="mb-2 text-sm text-mute">好公司：營收年增 10% 以上、近四季有賺錢，其他財務檢查最多一項不合格。</p>}
       {calm && <p className="mb-2 text-sm text-mute">低波動：每天平均波動不到 2.5%。回測中，只收波動夠大的股票報酬比較高，所以平常不列。</p>}
 
       {list.length === 0 ? (
         <p className="card px-6 py-10 text-center text-mute">
-          {pool.length ? '這個族群目前沒有符合條件的標的。' : good ? '目前沒有好公司同時符合策略條件，可以關掉「只看好公司」。' : '今天沒有股票符合策略條件。'}
+          {pool.length ? '這個族群目前沒有符合條件的標的。' : good || flow ? '目前沒有標的同時符合這些條件，可以取消上面的勾選。' : '今天沒有股票符合策略條件。'}
         </p>
       ) : (
         <div className="card pb-2">
@@ -138,7 +141,7 @@ function Section({ title, note, rows, intel, watch, onOpenStock }) {
             </td>
             <td className="hidden px-2 py-2.5 text-sm lg:table-cell">
               <span className="block">{ind?.name ?? '未分類'}</span>
-              {ind && <Status color={STATES[ind.state].color} className="text-xs text-mute">{STATES[ind.state].label}</Status>}
+              {ind && <Status color={phaseInfo(ind).color} className="text-xs text-mute">{phaseInfo(ind).label}</Status>}
             </td>
             <td className="num px-2 py-2.5 text-right">
               {fmtNum(c.price)}

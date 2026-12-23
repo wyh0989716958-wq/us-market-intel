@@ -17,7 +17,7 @@ const PATHS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   home: 'M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z',
   target: 'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM12 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
-  groups: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z',
+  flow: 'M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4',
   rules: 'M4 6.5l1.5 1.5L8 5M4 12.5L5.5 14 8 11M4 18.5L5.5 20 8 17M11.5 7H20M11.5 13H20M11.5 19H20',
   news: 'M5 5h14v14H5zM8 9h8M8 12.5h8M8 16h5',
   market: 'M5 20V11M12 20V4M19 20v-6',

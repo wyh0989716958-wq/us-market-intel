@@ -1,19 +1,20 @@
 import { useMemo, useState } from 'react';
 import { ALL_GROUPS } from '../config/universe.js';
-import { standing } from '../lib/intel.js';
+import { phaseInfo, standing } from '../lib/intel.js';
 import { Modal, Status } from './ui.jsx';
 import Icon from './Icon.jsx';
 
 const MAX = 8;
 
-/** Ctrl+K: jump to any stock or sector fund by symbol or name. */
-export default function SearchDialog({ intel, onOpen, onClose }) {
+/** Ctrl+K: jump to any stock, industry or sector fund by symbol or name. */
+export default function SearchDialog({ intel, onOpen, onOpenGroup, onClose }) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const pool = useMemo(
     () => [
+      ...Object.entries(intel?.industries ?? {}).map(([key, i]) => ({ sym: i.name, name: '族群', dv: Infinity, key, status: phaseInfo(i) })),
       ...ALL_GROUPS.map((g) => ({ sym: g.ticker, name: `${g.name}（板塊 ETF）`, dv: Infinity })),
-      ...Object.entries(intel?.stocks ?? {}).map(([sym, x]) => ({ sym, name: x.name, ind: intel.industries[x.ind]?.name, dv: x.dv, x })),
+      ...Object.entries(intel?.stocks ?? {}).map(([sym, x]) => ({ sym, name: x.name, ind: intel.industries[x.ind]?.name, dv: x.dv, status: standing(x) })),
     ],
     [intel],
   );
@@ -36,9 +37,10 @@ export default function SearchDialog({ intel, onOpen, onClose }) {
       setAt((i) => (list.length ? (i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length : 0));
     } else if (e.key === 'Enter' && !e.nativeEvent.isComposing && list[at]) {
       e.preventDefault();
-      onOpen(list[at].sym);
+      go(list[at]);
     }
   };
+  const go = (p) => (p.key ? onOpenGroup(p.key) : onOpen(p.sym));
 
   return (
     <Modal label="找股票或族群" place="top" onClose={onClose}>
@@ -55,7 +57,7 @@ export default function SearchDialog({ intel, onOpen, onClose }) {
           role="combobox"
           aria-expanded={list.length > 0}
           aria-controls="search-results"
-          aria-activedescendant={list[at] ? `found-${list[at].sym}` : undefined}
+          aria-activedescendant={list[at] ? `found-${at}` : undefined}
           autoComplete="off"
           spellCheck={false}
           className="min-h-11 min-w-0 flex-1 bg-transparent outline-none"
@@ -65,9 +67,9 @@ export default function SearchDialog({ intel, onOpen, onClose }) {
       {needle && (
         <ul id="search-results" role="listbox" aria-label="結果" className="-mx-3 mt-3">
           {list.map((p, i) => {
-            const s = p.x && standing(p.x);
+            const s = p.status;
             return (
-              <li key={p.sym} id={`found-${p.sym}`} role="option" aria-selected={i === at} onClick={() => onOpen(p.sym)} onPointerMove={() => setAt(i)} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 ${i === at ? 'bg-sec' : ''}`}>
+              <li key={p.sym} id={`found-${i}`} role="option" aria-selected={i === at} onClick={() => go(p)} onPointerMove={() => setAt(i)} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 ${i === at ? 'bg-sec' : ''}`}>
                 <span className="min-w-0 flex-1 truncate"><span className="font-medium">{p.sym}</span> <span className="text-mute">{p.name}</span></span>
                 {s && <Status color={s.color} className="shrink-0 text-sm text-mute">{s.text}</Status>}
               </li>

@@ -19,10 +19,11 @@ import StockDrawer from './components/StockDrawer.jsx';
 import SectorDrawer from './components/SectorDrawer.jsx';
 import SourcePanel from './components/SourcePanel.jsx';
 import SearchDialog from './components/SearchDialog.jsx';
-import { Facts, PageHead, Pct } from './components/ui.jsx';
+import GateChart from './components/GateChart.jsx';
+import { Block, Facts, PageHead, Pct } from './components/ui.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-const NAMES = { today: '今天', cands: '可交易標的', groups: '可交易族群', rules: '買賣規則', news: '新聞時事', more: '大盤與板塊', watch: '自選股' };
+const NAMES = { today: '今天', groups: '資金流向', cands: '可交易標的', rules: '買賣規則', news: '新聞時事', more: '大盤與板塊', watch: '自選股' };
 
 const TOAST = {
   snapshot: (d) => `已載入最近一次自動更新的資料（資料日 ${d}）`,
@@ -48,6 +49,7 @@ function Dashboard() {
   const [newsSector, setNewsSector] = useState(null);
   const [newsScope, setNewsScope] = useState('all');
   const [group, setGroup] = useState(null); // industry filter of the candidate list
+  const [focus, setFocus] = useState(null); // { key, at }: industry to open on the money-flow page, and when it was asked for
   const { tab, open, setTab, openPanel, closePanel } = useRoute();
   const [toast, setToast] = useState(null);
 
@@ -66,9 +68,15 @@ function Dashboard() {
 
   const goTab = useCallback((key) => {
     setDialog(null);
+    setFocus(null);
     setTab(key);
     window.scrollTo({ top: 0 });
   }, [setTab]);
+
+  const openGroup = useCallback((key) => {
+    goTab('groups');
+    setFocus({ key, at: Date.now() }); // the time makes the same group open and scroll again
+  }, [goTab]);
 
   useEffect(() => {
     document.title = `${NAMES[tab]}｜美股情報局`;
@@ -96,7 +104,7 @@ function Dashboard() {
     goTab('news');
   }, [goTab]);
 
-  const openGroup = analysis.groups.find((g) => g.ticker === open);
+  const openFund = analysis.groups.find((g) => g.ticker === open);
   const counts = useMemo(() => ({ cands: intel ? candidates(intel).filter((c) => c.s.isNew).length : 0 }), [intel]);
 
   if (!ready) {
@@ -128,9 +136,9 @@ function Dashboard() {
             <p className="card mt-8 p-6 text-bad">資料計算失敗：{analysis.error}</p>
           ) : (
             <ErrorBoundary key={tab} name={NAMES[tab]}>
-              {tab === 'today' && <Today {...{ intel, analysis, news, watch, updated }} onOpenStock={openPanel} onTab={goTab} onSearch={() => setDialog('search')} />}
+              {tab === 'today' && <Today {...{ intel, analysis, news, watch, updated }} onOpenStock={openPanel} onOpenGroup={openGroup} onTab={goTab} onSearch={() => setDialog('search')} />}
               {tab === 'cands' && (intel ? <Candidates {...{ intel, watch, group }} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onShowRules={() => goTab('rules')} onToast={notify} /> : <NoMarketData title={NAMES.cands} />)}
-              {tab === 'groups' && (intel ? <Groups {...{ intel, watch }} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} /> : <NoMarketData title={NAMES.groups} />)}
+              {tab === 'groups' && (intel ? <Groups key={focus?.at} {...{ intel, watch, news }} focus={focus?.key} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} /> : <NoMarketData title={NAMES.groups} />)}
               {tab === 'rules' && <Rules intel={intel} />}
               {tab === 'news' && (
                 <NewsFeed
@@ -148,9 +156,10 @@ function Dashboard() {
               {tab === 'watch' && <Watchlist {...{ watch, snapshot, news, intel }} onOpenStock={openPanel} onSelect={openPanel} onShowNews={showWatchNews} onToast={notify} />}
               {tab === 'more' && (
                 <>
-                  <PageHead title={NAMES.more} sub="資金在哪些板塊之間移動。這裡是背景參考，不是買賣條件。" />
+                  <PageHead title={NAMES.more} sub="大盤走勢，還有各板塊 ETF 的價格強弱。" />
                   <Facts className="mb-7" items={analysis.indices.map((i) => [i.name, <Pct key={i.ticker} value={i.chg} />])} />
                   <div className="grid min-w-0 gap-9">
+                    {intel?.market.history && <Block title="SPY 和 200 日均線" note="大盤條件看這兩條線"><GateChart history={intel.market.history} since={intel.market.since} up={intel.market.up} /></Block>}
                     <div className="grid min-w-0 items-start gap-x-6 gap-y-9 lg:grid-cols-5">
                       <div className="min-w-0 lg:col-span-3"><ErrorBoundary name="相對輪動圖"><RRGChart groups={analysis.groups} onSelect={openPanel} /></ErrorBoundary></div>
                       <div className="min-w-0 lg:col-span-2"><ErrorBoundary name="輪轉摘要"><Insights insights={analysis.insights} groups={analysis.groups} onSelect={openPanel} /></ErrorBoundary></div>
@@ -179,11 +188,11 @@ function Dashboard() {
 
       {dialog === 'source' && <SourcePanel snapshot={snapshot} intel={intel} onClose={() => setDialog(null)} />}
       {dialog === 'menu' && <MoreSheet tab={tab} onTab={goTab} updated={updated} onOpenSource={() => setDialog('source')} onClose={() => setDialog(null)} />}
-      {dialog === 'search' && <SearchDialog intel={intel} onOpen={(sym) => { setDialog(null); openPanel(sym); }} onClose={() => setDialog(null)} />}
-      {!openGroup && intel?.stocks[open] && <StockDrawer sym={open} intel={intel} news={news} watch={watch} onClose={closePanel} />}
-      {openGroup && (
+      {dialog === 'search' && <SearchDialog intel={intel} onOpen={(sym) => { setDialog(null); openPanel(sym); }} onOpenGroup={openGroup} onClose={() => setDialog(null)} />}
+      {!openFund && intel?.stocks[open] && <StockDrawer sym={open} intel={intel} news={news} watch={watch} onOpenGroup={openGroup} onClose={closePanel} />}
+      {openFund && (
         <SectorDrawer
-          group={openGroup}
+          group={openFund}
           stocks={snapshot.stocks}
           news={news}
           benchReturns={analysis.benchReturns}

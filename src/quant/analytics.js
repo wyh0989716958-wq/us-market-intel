@@ -1,7 +1,8 @@
-// Turns raw series into everything the UI needs: rankings, RRG trails, flow proxy, insights.
+// Turns raw series into everything the UI needs: rankings, RRG trails, insights.
+// Money flow is not here: it comes from all stocks (radar.js), so the site gives one answer to "where is the money" (V7, D-045).
 
 import { ALL_GROUPS, BENCHMARK, INDICES } from '../config/universe.js';
-import { computeRRG, quadrantOf, periodReturn, PERIODS, flowScore, QUADRANTS } from './indicators.js';
+import { computeRRG, quadrantOf, periodReturn, PERIODS, QUADRANTS } from './indicators.js';
 
 const STEP = 5; // one RRG trail point per trading week
 
@@ -34,7 +35,6 @@ export function analyze(series) {
       prevQuadrant: quadrantOf(prev.ratio, prev.momentum),
       // RRG heading in degrees (0 = right/east, 90 = up/north)
       heading: (Math.atan2(last.momentum - prev.momentum, last.ratio - prev.ratio) * 180) / Math.PI,
-      flow: flowScore(bars),
       spark: bars.slice(-60).map((b) => b.close),
       quadHistory: weekly.slice(-12).map((p) => ({ date: p.date, q: quadrantOf(p.ratio, p.momentum) })),
       volumeRatio: bars[n - 1].volume / (bars.slice(-21, -1).reduce((a, b) => a + b.volume, 0) / 20),
@@ -70,13 +70,7 @@ export function buildInsights(groups) {
 
   const turning = groups.filter((g) => g.quadrant === 'improving' && g.prevQuadrant === 'lagging');
   if (turning.length)
-    out.push({ tone: 'info', tickers: turning.map((g) => g.ticker), text: `${turning.map((g) => g.name).join('、')} 動能翻正（落後 → 改善），可能是早期資金回流訊號。` });
-
-  const byFlow = [...groups].sort((a, b) => b.flow - a.flow);
-  const inflow = byFlow.slice(0, 3);
-  const outflow = byFlow.slice(-3).reverse();
-  out.push({ tone: 'up', tickers: inflow.map((g) => g.ticker), text: `估算資金流入最多：${inflow.map((g) => g.name).join('、')}。` });
-  out.push({ tone: 'down', tickers: outflow.map((g) => g.ticker), text: `估算資金流出最多：${outflow.map((g) => g.name).join('、')}。` });
+    out.push({ tone: 'info', tickers: turning.map((g) => g.ticker), text: `${turning.map((g) => g.name).join('、')} 動能翻正（落後 → 改善）。` });
 
   const defensive = sectors.filter((g) => ['XLP', 'XLU', 'XLV'].includes(g.ticker));
   const cyclical = sectors.filter((g) => ['XLK', 'XLY', 'XLF', 'XLI'].includes(g.ticker));

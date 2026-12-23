@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { PERIODS, periodReturn } from '../quant/indicators.js';
 import { fmtNum } from '../lib/format.js';
 import { WATCHABLE, watchableBySym, newsMatchesWatchlist } from '../lib/watchlist.js';
-import { STATES, fmtDay, standing } from '../lib/intel.js';
+import { fmtDay, phaseInfo, standing } from '../lib/intel.js';
 import { btn, PageHead, Pct, Status } from './ui.jsx';
 import Icon from './Icon.jsx';
 
@@ -91,7 +91,7 @@ export default function Watchlist({ watch, snapshot, news, intel, onOpenStock, o
                     <span className="flex flex-wrap gap-x-4 text-sm text-mute">
                       {s && <Status color={s.color}>{s.text}</Status>}
                       {r.x?.er && <Status color="#c98a00">{fmtDay(r.x.er.d)} 財報</Status>}
-                      {r.industry && r.industry.state !== 'neutral' && <Status color={STATES[r.industry.state].color}>{r.industry.name}{STATES[r.industry.state].label}</Status>}
+                      {r.industry && <Status color={phaseInfo(r.industry).color}>{r.industry.name}資金{phaseInfo(r.industry).label}</Status>}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">

@@ -1,7 +1,8 @@
-import { CHECKS, STATES, checklist, fmtDay, fmtGrowth, fmtMoney, movesEnough, tradingViewUrl, translateUrl } from '../lib/intel.js';
-import { fmtNum, timeAgo } from '../lib/format.js';
+import { CHECKS, checklist, fmtDay, fmtGrowth, fmtMoney, movesEnough, phaseInfo, tradingViewUrl } from '../lib/intel.js';
+import { fmtNum } from '../lib/format.js';
 import { btn, Modal, Pct, Row, Status, WatchButton } from './ui.jsx';
 import { stopFrom } from '../quant/strategy.js';
+import NewsList from './NewsList.jsx';
 import Icon from './Icon.jsx';
 
 const MARK = { pass: ['check', 'text-good', '合格'], fail: ['cross', 'text-bad', '不合格'] };
@@ -9,7 +10,7 @@ const NONE = ['minus', 'text-mute', '沒有資料'];
 const SESSION = { pre: '開盤前', post: '收盤後' };
 
 /** One company: the four conditions first, then what to know before buying. */
-export default function StockDrawer({ sym, intel, news, watch, onClose }) {
+export default function StockDrawer({ sym, intel, news, watch, onOpenGroup, onClose }) {
   const s = intel.stocks[sym];
   const ind = intel.industries[s.ind];
   // The feed only carries stories of candidates and watched stocks, so look at the raw list too.
@@ -64,7 +65,7 @@ export default function StockDrawer({ sym, intel, news, watch, onClose }) {
         <H>買進前先知道</H>
         <div className="mb-6 divide-y divide-hair border-y border-hair">
           <Row label="用現價買，停損價會在"><span className="num font-medium">{fmtNum(stopFrom(s.price))}</span></Row>
-          <Row label="族群">{ind ? <>{ind.name}　<Status color={STATES[ind.state].color} className="text-sm text-mute">{STATES[ind.state].label}</Status></> : '未分類'}</Row>
+          <Row label="族群">{ind ? <><button onClick={() => onOpenGroup(s.ind)} className="underline decoration-edge underline-offset-4 hover:decoration-ink">{ind.name}</button>　<Status color={phaseInfo(ind).color} className="text-sm text-mute">{phaseInfo(ind).label}</Status></> : '未分類'}</Row>
           <Row label="財報日">{s.er ? <span>{fmtDay(s.er.d)}{s.er.t ? ` ${SESSION[s.er.t]}` : ''}（預計）</span> : '兩週內沒有'}</Row>
           <Row label="每天平均波動"><span className="num">{s.s.vol == null ? '—' : `${(s.s.vol * 100).toFixed(1)}%`}</span></Row>
           <Row label="每天成交金額"><span className="num">{fmtMoney(s.dv)}</span></Row>
@@ -89,21 +90,7 @@ export default function StockDrawer({ sym, intel, news, watch, onClose }) {
         </ul>
 
         <H>相關新聞</H>
-        {own.length ? (
-          <ul className="divide-y divide-hair border-y border-hair">
-            {own.map((n) => (
-              <li key={n.id} className="py-2.5">
-                <a href={n.url} target="_blank" rel="noreferrer" lang={n.lang === 'zh' ? 'zh-Hant' : 'en'} className="underline-offset-4 hover:underline">{n.title}</a>
-                <span className="mt-0.5 flex gap-3 text-sm text-mute">
-                  {timeAgo(n.time)}，{n.source}
-                  {n.lang !== 'zh' && <a href={translateUrl(n.title)} target="_blank" rel="noreferrer" className="text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">翻成中文</a>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-mute">近 5 天沒有收錄到這檔的新聞。</p>
-        )}
+        {own.length ? <NewsList items={own} /> : <p className="text-sm text-mute">近 5 天沒有收錄到這檔的新聞。</p>}
     </Modal>
   );
 }

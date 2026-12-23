@@ -3,8 +3,12 @@
 // Relative flow = Σ over members of (stock return − SPY return) × dollar volume, summed over 20 days,
 // then z-scored against the industry's own past year. Subtracting SPY means a broad rally or sell-off
 // does not light up every industry: only money *rotating* does. It is an estimate, not real order flow.
+// V7: the same flow over 5 days tells whether money is just arriving or already leaving (D-044).
 
 const FLOW_DAYS = 20;
+const WEEK = 5;
+const GATE = 0.75; // standard deviations from the industry's own normal before we call it a move
+export const HISTORY = 8; // 5-day blocks kept as history
 const LOOKBACK = 10; // "newly turned" compares with the state 10 trading days ago
 const CAP = 0.1; // one earnings gap must not decide a whole industry
 export const MIN_MEMBERS = 4;
@@ -77,23 +81,44 @@ export function relFlow(a, bench) {
   });
 }
 
-function flowZ(daily, e) {
+/** The rolling n-day flow of every day up to e, in standard deviations from its own average. */
+function flowZs(daily, e, n = FLOW_DAYS) {
   const sums = [];
   let s = 0;
   for (let i = 0; i <= e; i++) {
     s += daily[i];
-    if (i >= FLOW_DAYS) s -= daily[i - FLOW_DAYS];
-    if (i >= FLOW_DAYS) sums.push(s);
+    if (i >= n) s -= daily[i - n];
+    if (i >= n) sums.push(s);
   }
-  if (sums.length < 60) return 0;
+  if (sums.length < 60) return [];
   const mean = sums.reduce((x, y) => x + y, 0) / sums.length;
   const sd = Math.sqrt(sums.reduce((x, y) => x + (y - mean) ** 2, 0) / sums.length);
-  return sd ? (sums[sums.length - 1] - mean) / sd : 0;
+  return sums.map((x) => (sd ? (x - mean) / sd : 0));
+}
+const flowZ = (daily, e, n) => flowZs(daily, e, n).at(-1) ?? 0;
+const total = (daily, e, n) => daily.slice(e - n + 1, e + 1).reduce((x, y) => x + y, 0);
+
+/**
+ * Where the money is in its round trip: arriving this week, in for a month, leaving this week, or gone.
+ * A move needs three things to agree: unusual for this industry (z), the money itself (f: losing less than
+ * usual is not an inflow) and the typical member (rs, breadth).
+ */
+export function phaseOf({ z, f20, rs21, breadth21, z5, f5, rs5, breadth5 }) {
+  const in20 = z >= GATE && f20 > 0 && rs21 > 0 && breadth21 >= 0.5;
+  const out20 = z <= -GATE && f20 < 0 && rs21 < 0;
+  const in5 = z5 >= GATE && f5 > 0 && rs5 > 0 && breadth5 >= 0.5;
+  const out5 = z5 <= -GATE && f5 < 0 && rs5 < 0;
+  if (in20) return out5 ? 'cooling' : 'inflow';
+  if (in5) return 'warming';
+  if (out20) return 'outflow';
+  return out5 ? 'cooling' : 'neutral';
 }
 
 function stateAt(members, daily, bench, e) {
   const z = flowZ(daily, e);
   const zPrev = flowZ(daily, e - 5);
+  const z5 = flowZ(daily, e, WEEK);
+  const [f20, f5] = [total(daily, e, FLOW_DAYS), total(daily, e, WEEK)]; // dollars, for signs and comparing sizes only
   const ex = (k) => {
     const b = retAt(bench, e, k);
     return members.map((m) => retAt(m, e, k)).filter((x) => x != null).map((x) => x - b);
@@ -107,10 +132,10 @@ function stateAt(members, daily, bench, e) {
   const breadth21 = share(x21);
   // Inflow needs money AND most members taking part, so one mega-cap cannot fake an industry move.
   let state = 'neutral';
-  if (z >= 0.75 && rs21 > 0 && breadth21 >= 0.5) state = 'inflow';
-  else if (z <= -0.75 && rs21 < 0) state = 'outflow';
-  else if (z - zPrev >= 0.75 && rs5 > 0 && breadth5 >= 0.55) state = 'warming';
-  return { z, dz: z - zPrev, rs5, rs21, breadth21, state };
+  if (z >= GATE && rs21 > 0 && breadth21 >= 0.5) state = 'inflow';
+  else if (z <= -GATE && rs21 < 0) state = 'outflow';
+  else if (z - zPrev >= GATE && rs5 > 0 && breadth5 >= 0.55) state = 'warming';
+  return { z, dz: z - zPrev, z5, f20, f5, rs5, rs21, breadth21, state, phase: phaseOf({ z, f20, rs21, breadth21, z5, f5, rs5, breadth5 }) };
 }
 
 /** members: aligned series of the industry's stocks. */
@@ -120,8 +145,17 @@ export function industryRadar(members, bench) {
   for (const m of members) relFlow(m, bench).forEach((f, i) => (daily[i] += f));
   const now = stateAt(members, daily, bench, e);
   const before = stateAt(members, daily, bench, e - LOOKBACK);
-  return { ...now, isNew: now.state === 'inflow' && before.state !== 'inflow', prev: before.state };
+  const week = flowZs(daily, e, WEEK);
+  return {
+    ...now,
+    isNew: now.state === 'inflow' && before.state !== 'inflow',
+    prev: before.state,
+    weeks: week.length ? blockEnds(week.length - 1).map((i) => week[i]) : [], // oldest first, the last one ends today
+  };
 }
+
+/** Indexes of the last days of the HISTORY blocks that end at `last`, oldest first. */
+export const blockEnds = (last) => Array.from({ length: HISTORY }, (_, k) => last - WEEK * (HISTORY - 1 - k));
 
 // ---------- Quality screen ----------
 // 'pass' | 'fail' | null (unknown or not applicable). Unknown is never counted as a pass.

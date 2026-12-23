@@ -6,8 +6,8 @@ import { Modal } from './ui.jsx';
 const GROUPS = [
   { items: [{ key: 'today', label: '今天', short: '今天', icon: 'home' }] },
   { title: '策略', items: [
+    { key: 'groups', label: '資金流向', short: '資金', icon: 'flow' },
     { key: 'cands', label: '可交易標的', short: '標的', icon: 'target' },
-    { key: 'groups', label: '可交易族群', short: '族群', icon: 'groups' },
     { key: 'rules', label: '買賣規則', short: '規則', icon: 'rules' },
   ] },
   { title: '市場', items: [
@@ -35,7 +35,7 @@ function NavLink({ to, onTab, on, className, children }) {
   );
 }
 
-const PHONE = ['today', 'cands', 'news', 'watch'];
+const PHONE = ['today', 'groups', 'cands', 'news'];
 
 /** Left menu from 768px (icons with short names) and in full from 1240px. */
 export function SideNav({ tab, onTab, counts, updated, onOpenSource, onRefresh, loading }) {
