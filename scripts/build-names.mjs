@@ -21,7 +21,10 @@ const same = (a, b) => {
 const tidy = (n) => n.replace(/\s*[（(].*?[)）]\s*/g, '').replace(/(股份)?有限公司$|控股公司$|集團公司$|公司$/, '').replace(/ADR$/, '').trim();
 
 // Names Taiwanese media use, where the sources have a mainland or outdated one.
-const FIXED = { PANW: '帕羅奧圖網路', SANM: '新美亞', TKO: '世界摔角娛樂 TKO', GM: '通用汽車', NVDA: '輝達' };
+const FIXED = {
+  PANW: '帕羅奧圖網路', SANM: '新美亞', TKO: '世界摔角娛樂 TKO', GM: '通用汽車', NVDA: '輝達',
+  ONC: '百濟神州', LH: '徠博科', SOLV: '舒萬諾', CR: '克瑞', PAG: '潘世奇汽車', BATRK: '亞特蘭大勇士', BATRA: '亞特蘭大勇士', FWONK: '自由媒體 F1', FWONA: '自由媒體 F1',
+};
 
 const names = {};
 const batches = [];
