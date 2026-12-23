@@ -49,7 +49,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
       actions={
         <>
           <Chip on={good} onClick={() => setGood((v) => !v)}>只看好公司</Chip>
-          <Chip on={calm} onClick={() => setCalm((v) => !v)}>也列波動小的</Chip>
+          <Chip on={calm} onClick={() => setCalm((v) => !v)}>含低波動</Chip>
           <button onClick={download} disabled={!list.length} title="下載成 TradingView 可以匯入的 .txt 檔" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm text-muted hover:border-line-strong hover:text-white disabled:opacity-50">
             <Icon name="download" /> 下載清單
           </button>
@@ -59,7 +59,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
       <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 py-0.5">
         <Chip on={!group} onClick={() => onGroupChange(null)}>全部族群</Chip>
         {groups.top.map(([k, n], i) => (
-          <Chip key={k} on={group === k} className={i > 2 && i < TOP_GROUPS ? 'lg:hidden xl:inline-flex' : ''} onClick={() => onGroupChange(group === k ? null : k)}>
+          <Chip key={k} on={group === k} className={i > 2 && i < TOP_GROUPS ? 'lg:hidden xl:inline-block' : ''} onClick={() => onGroupChange(group === k ? null : k)}>
             {intel.industries[k].name} <span className="num text-muted">{n}</span>
           </Chip>
         ))}
@@ -71,7 +71,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
       </div>
 
       {good && <p className="mb-2 text-sm text-muted">好公司：營收年增 10% 以上、近四季有賺錢，其他財務檢查最多一項不合格。</p>}
-      {calm && <p className="mb-2 text-sm text-muted">波動小：每天平均波動不到 2.5%。回測中，只收波動夠大的股票報酬比較高，所以平常不列。</p>}
+      {calm && <p className="mb-2 text-sm text-muted">低波動：每天平均波動不到 2.5%。回測中，只收波動夠大的股票報酬比較高，所以平常不列。</p>}
 
       {list.length === 0 ? (
         <p className="py-8 text-center text-muted">
@@ -82,7 +82,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
           <thead>
             <tr className="border-b border-line-strong text-left text-sm text-muted">
               <th scope="col" className="py-2 pr-2 font-normal">標的</th>
-              <th scope="col" className="hidden px-2 py-2 font-normal md:table-cell">族群</th>
+              <th scope="col" className="hidden px-2 py-2 font-normal md:table-cell lg:max-[1120px]:hidden">族群</th>
               <th scope="col" className="px-2 py-2 text-right font-normal">現價</th>
               <th scope="col" className="hidden px-2 py-2 text-right font-normal sm:table-cell">要站上</th>
               <SortHead id="gap" sort={sort} onSort={setSort}>還差</SortHead>
@@ -108,7 +108,7 @@ function SortHead({ id, sort, onSort, className = '', children }) {
   const on = sort === id;
   return (
     <th scope="col" aria-sort={on ? SORTS[id].dir : 'none'} className={`py-1 text-right font-normal ${className}`}>
-      <button onClick={() => onSort(id)} className={`inline-flex min-h-9 items-center gap-0.5 rounded px-2 ${on ? 'text-white' : 'hover:text-fg'}`}>
+      <button onClick={() => onSort(id)} className={`inline-flex min-h-9 items-center gap-0.5 whitespace-nowrap rounded px-2 ${on ? 'text-white' : 'hover:text-fg'}`}>
         {children}
         <Icon name="chevron" className={`h-4 w-4 ${on ? '' : 'opacity-40'} ${on && SORTS[id].dir === 'ascending' ? 'rotate-180' : ''}`} />
       </button>
@@ -141,10 +141,10 @@ function Section({ title, note, rows, intel, watch, onOpenStock }) {
                 {c.s.isNew && <Tag color="#22c55e">剛站上</Tag>}
                 {c.er && <Tag color="#fbbf24">{fmtDay(c.er.d)} 財報</Tag>}
                 {c.q.good && <Tag color="#c9d1d9">好公司</Tag>}
-                <span className="truncate text-xs text-muted md:hidden">{ind?.name}</span>
+                <span className="truncate text-xs text-muted md:hidden lg:max-[1120px]:inline">{ind?.name}</span>
               </span>
             </td>
-            <td className="hidden px-2 py-2 text-sm md:table-cell">
+            <td className="hidden px-2 py-2 text-sm md:table-cell lg:max-[1120px]:hidden">
               <span className="block text-fg">{ind?.name ?? '未分類'}</span>
               {ind && <span className="block text-xs" style={{ color: STATES[ind.state].color }}>{STATES[ind.state].label}</span>}
             </td>

@@ -55,7 +55,7 @@ export default function Groups({ intel, watch, onOpenStock, onShowCandidates }) 
                   <td className="whitespace-nowrap px-2 py-2.5 text-right text-sm" style={{ color: st.color }} title={`和自己過去一年比：${r.z >= 0 ? '+' : ''}${r.z.toFixed(1)} 個標準差`}>{st.label}</td>
                   <td className="hidden px-2 py-2.5 text-right sm:table-cell"><Pct value={r.rs21} digits={1} /></td>
                   <td className="num hidden px-2 py-2.5 text-right text-fg md:table-cell">{Math.round(r.breadth * 100)}%</td>
-                  <td className="num hidden px-2 py-2.5 text-right text-fg sm:table-cell">{r.good.length}<span className="text-muted"> / {r.n}</span></td>
+                  <td className="num hidden whitespace-nowrap px-2 py-2.5 text-right text-fg sm:table-cell">{r.good.length}<span className="text-muted"> / {r.n}</span></td>
                   <td className="py-2.5 text-right text-muted"><Icon name="chevron" className={`ml-auto h-5 w-5 transition-transform ${on ? 'rotate-180' : ''}`} /></td>
                 </tr>
                 {on && (
