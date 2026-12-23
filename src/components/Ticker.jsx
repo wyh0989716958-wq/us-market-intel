@@ -15,7 +15,7 @@ const SYMBOLS = [
   ['FX_IDC:USDTWD', '美元兌台幣'],
 ];
 
-/** Live prices on every page, from TradingView's free widget; it stays at the top while the page scrolls (D-045). */
+/** Live prices on every page, from TradingView's free widget; it stays at the top while the page scrolls (D-047). */
 export default function Ticker({ indices }) {
   const box = useRef(null);
   const [ready, setReady] = useState(false);
@@ -34,8 +34,10 @@ export default function Ticker({ indices }) {
     // The frame loads empty and fills in a moment later; the hourly numbers stay until then.
     let timer;
     script.onload = () => el.querySelector('iframe')?.addEventListener('load', () => { timer = setTimeout(() => setReady(true), 2500); }, { once: true });
-    el.append(inner, script);
+    // One tick later, so a mount that is undone at once never starts the widget.
+    const start = setTimeout(() => el.append(inner, script), 0);
     return () => {
+      clearTimeout(start);
       clearTimeout(timer);
       el.replaceChildren();
     };

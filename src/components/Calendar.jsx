@@ -11,7 +11,7 @@ const monday = (date) => { const d = at(date); d.setUTCDate(d.getUTCDate() - ((d
 /** "-6K" → "-0.6 萬" */
 const amount = (v) => (v == null ? '—' : /K$/.test(v) ? `${(parseFloat(v.replace(/,/g, '')) / 10).toFixed(1)} 萬` : v);
 
-/** Releases that move the market, earnings of listed stocks, closed days: one line down the page (D-047). */
+/** Releases that move the market, earnings of listed stocks, closed days: one line down the page (D-049). */
 export default function Calendar({ intel, values, onOpenStock }) {
   const today = nyDate();
   const [kind, setKind] = useState('all');
@@ -110,7 +110,7 @@ function Release({ x }) {
               <dd className="num flex gap-2.5">
                 {v.actual && <span>公布 <span className="font-medium">{amount(v.actual)}</span></span>}
                 {v.forecast && <span>預估 <span className="font-medium">{amount(v.forecast)}</span></span>}
-                <span>上次 <span className="font-medium">{amount(v.previous)}</span></span>
+                {v.previous && <span>上次 <span className="font-medium">{amount(v.previous)}</span></span>}
               </dd>
             </div>
           ))}

@@ -10,7 +10,7 @@ import MoneyCard from './MoneyCard.jsx';
 
 const SHOW = 9;
 
-/** Home, top to bottom: may I buy, where the money is, which stocks to consider. Charts, news and dates have their own pages (V7, D-043, D-048). */
+/** Home, top to bottom: may I buy, where the money is, which stocks to consider. Charts, news and dates have their own pages (V7, D-043, D-050). */
 export default function Today({ intel, watch, updated, onOpenStock, onOpenGroup, onTab, onSearch }) {
   const now = new Date();
   const title = now.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' }).replace(/^(\d+)月(\d+)日\s*(.+)$/, '$1 月 $2 日，$3');

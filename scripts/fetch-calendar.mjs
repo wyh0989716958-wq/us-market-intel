@@ -49,6 +49,8 @@ async function main() {
   for (const e of events) {
     const id = `${e.date}/${e.kind}`;
     const rows = ROWS[e.kind].map((r) => pick(byDay[next(e.date)] ?? [], r) ?? pick(byDay[e.date] ?? [], r)).filter(Boolean);
+    // For GDP, "previous" is sometimes the last estimate of the same quarter and sometimes the quarter before.
+    for (const r of rows) if (r.label.startsWith('GDP')) r.previous = null;
     if (rows.length) values[id] = rows;
     else if (old[id]) values[id] = old[id];
   }

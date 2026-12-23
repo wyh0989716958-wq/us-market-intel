@@ -1,4 +1,4 @@
-// What is coming up: US releases, earnings of listed stocks, and days the market is shut (D-047).
+// What is coming up: US releases, earnings of listed stocks, and days the market is shut (D-049).
 import { KINDS, macroEvents } from '../config/events.js';
 import { marketDays } from '../config/calendar.js';
 import { isCandidate } from './intel.js';
