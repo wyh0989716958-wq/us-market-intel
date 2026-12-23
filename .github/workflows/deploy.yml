@@ -42,7 +42,7 @@ jobs:
         run: |
           base="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/data"
           mkdir -p public/data
-          for f in snapshot market; do
+          for f in snapshot market calendar; do
             curl -fsSL --compressed --retry 2 "$base/$f.json" -o "public/data/$f.json" || rm -f "public/data/$f.json"
           done
       - name: Fetch index prices and news
@@ -53,6 +53,9 @@ jobs:
       - name: Fetch the whole market
         continue-on-error: true
         run: node scripts/fetch-market.mjs
+      - name: Fetch forecasts for the economic calendar
+        continue-on-error: true
+        run: node scripts/fetch-calendar.mjs
       - run: npm run build
         env:
           # Browser-side live refresh is optional; VITE_ keys become public in the bundle (D-010).

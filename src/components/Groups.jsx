@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { REACH, fmtDay, groupNews, groupRows, inPhase, isInflow, moneyStory, phaseInfo, phaseKey, sectorRows, standing } from '../lib/intel.js';
+import { REACH, fmtDay, groupNews, groupRows, inPhase, isInflow, moneyStory, nameOf, phaseInfo, phaseKey, sectorRows, standing } from '../lib/intel.js';
 import { btn, Head, PageHead, Pct, Status, Tabs } from './ui.jsx';
 import { FlowBars, FlowCell } from './FlowCells.jsx';
 import NewsList from './NewsList.jsx';
 import Icon from './Icon.jsx';
+import Logo from './Logo.jsx';
 
 const byPhase = (rows) => ['warming', 'inflow', 'neutral', 'cooling', 'outflow'].flatMap((p) => inPhase(rows, p));
 const VIEWS = [
@@ -193,8 +194,9 @@ function Members({ title, rows, empty, onOpenStock }) {
           {shown.map((x) => {
             const s = standing(x);
             return (
-              <button key={x.sym} onClick={() => onOpenStock(x.sym)} title={x.name} className={btn('onCard', true)}>
-                {x.sym} <Status color={s.color} className="text-xs font-normal text-mute">{s.text}</Status>
+              <button key={x.sym} onClick={() => onOpenStock(x.sym)} title={x.name} className={`${btn('onCard', true)} min-h-11! rounded-2xl! pl-2!`}>
+                <Logo sym={x.sym} size="sm" />
+                {x.sym} <span className="max-w-32 truncate font-normal">{nameOf(x)}</span> <Status color={s.color} className="text-xs font-normal text-mute">{s.text}</Status>
               </button>
             );
           })}

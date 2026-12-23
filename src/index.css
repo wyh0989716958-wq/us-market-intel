@@ -35,7 +35,7 @@
 @layer base {
   html {
     color-scheme: light;
-    scroll-padding: 5rem 0 6rem; /* keep focused items clear of the fixed bars */
+    scroll-padding: 6rem 0; /* keep focused items clear of the fixed bars */
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: rgb(10 10 10 / 0.08);
   }

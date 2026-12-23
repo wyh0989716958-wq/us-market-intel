@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { candidates, fmtDay, fmtGap, isInflow, phaseInfo, tvSymbol } from '../lib/intel.js';
+import { candidates, fmtDay, fmtGap, isInflow, nameOf, phaseInfo, tvSymbol } from '../lib/intel.js';
 import { fmtNum } from '../lib/format.js';
 import { btn, Check, PageHead, Pct, Status, Tabs, Tag, WatchButton } from './ui.jsx';
 import Icon from './Icon.jsx';
+import Logo from './Logo.jsx';
 
 const TOP_GROUPS = 6;
 const PAGE = 15;
@@ -82,7 +83,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
               <SortHead id="gap" sort={sort} onSort={setSort}>還差</SortHead>
               <SortHead id="r126" sort={sort} onSort={setSort} className="hidden sm:table-cell">半年漲幅</SortHead>
               <SortHead id="vol" sort={sort} onSort={setSort} className="hidden nav:table-cell">日波動</SortHead>
-              <th scope="col" className="w-12 py-2"><span className="sr-only">自選</span></th>
+              <th scope="col" className="hidden w-12 py-2 sm:table-cell"><span className="sr-only">自選</span></th>
             </tr>
           </thead>
           <Section key={`at-${group}`} title="已站上歷史新高" note={intel.live ? '盤中站上，要等 1 小時收盤確認' : null} rows={at} {...{ intel, watch, onOpenStock }} />
@@ -127,16 +128,21 @@ function Section({ title, note, rows, intel, watch, onOpenStock }) {
         const ind = intel.industries[c.ind];
         return (
           <tr key={c.sym} onClick={() => onOpenStock(c.sym)} className="cursor-pointer border-t border-hair align-middle transition-colors hover:bg-sec">
-            <td className="w-[46%] max-w-0 py-2.5 pl-4 pr-2 sm:w-[34%] md:pl-5">
+            <td className="w-[58%] max-w-0 py-2.5 pl-4 pr-2 sm:w-[36%] md:pl-5">
+              <span className="flex items-center gap-3">
+              <Logo sym={c.sym} className="max-sm:h-8 max-sm:w-8" />
+              <span className="min-w-0 flex-1">
               <span className="sm:flex sm:items-baseline sm:gap-2">
                 <button onClick={(e) => { e.stopPropagation(); onOpenStock(c.sym); }} className="font-medium">{c.sym}</button>
-                <span className="block truncate text-sm text-mute">{c.name}</span>
+                <span className="block truncate text-sm text-mute">{nameOf(c)}</span>
               </span>
               <span className="mt-0.5 flex flex-wrap items-center gap-1 empty:hidden">
                 {c.s.isNew && <Tag color="#1a9e4b">剛站上</Tag>}
                 {c.er && <Tag color="#c98a00">{fmtDay(c.er.d)} 財報</Tag>}
                 {c.q.good && <Tag>好公司</Tag>}
                 <span className="truncate text-xs text-mute lg:hidden">{ind?.name}</span>
+              </span>
+              </span>
               </span>
             </td>
             <td className="hidden px-2 py-2.5 text-sm lg:table-cell">
@@ -148,13 +154,13 @@ function Section({ title, note, rows, intel, watch, onOpenStock }) {
               <Pct value={c.r1} digits={1} className="block text-sm" />
             </td>
             <td className="num hidden px-2 py-2.5 text-right sm:table-cell">{fmtNum(c.s.rec)}</td>
-            <td className="num whitespace-nowrap px-2 py-2.5 text-right">
+            <td className="num whitespace-nowrap px-2 py-2.5 text-right max-sm:pr-4">
               {c.gap === 0 ? <Status color="#1a9e4b" className="text-sm">已站上</Status> : <span className="font-medium">{fmtGap(c.gap)}</span>}
               <span className="block text-sm text-mute sm:hidden">{fmtNum(c.s.rec)}</span>
             </td>
             <td className="hidden px-2 py-2.5 text-right sm:table-cell"><Pct value={c.s.r126} digits={0} /></td>
             <td className="num hidden px-2 py-2.5 text-right nav:table-cell">{(c.s.vol * 100).toFixed(1)}%</td>
-            <td className="py-2 pr-1 text-right md:pr-2"><WatchButton sym={c.sym} watch={watch} /></td>
+            <td className="hidden py-2 pr-2 text-right sm:table-cell"><WatchButton sym={c.sym} watch={watch} /></td>
           </tr>
         );
       })}

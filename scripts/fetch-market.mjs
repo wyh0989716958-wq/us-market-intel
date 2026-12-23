@@ -21,6 +21,7 @@ import { RULE, candidate, marketGate, gateHistory, returnOver, atrShare, medianT
 import { isIntraday } from '../src/lib/intel.js';
 
 const OUT = new URL('../public/data/market.json', import.meta.url);
+const NAMES = new URL('./names-zh.json', import.meta.url); // made by build-names.mjs
 const MAP = new URL('./industry-map.json', import.meta.url);
 const VERSION = 2;
 const MIN_CAP = 1e9;
@@ -74,7 +75,7 @@ async function fetchUniverse() {
     // the 20-day average once prices are in; otherwise the universe would grow during the day.
     .filter((r) => r.cap >= MIN_CAP && r.dv >= MIN_DOLLAR_VOLUME / 10)
     // Preferreds / notes / warrants are not the company's common stock.
-    .filter((r) => !/interest in a share|warrant|\bnotes? due|\d%|convertible preferred/i.test(r.raw))
+    .filter((r) => !/interest in a share|preferred stock|warrant|\bnotes? due|\d%|convertible preferred/i.test(r.raw))
     .sort((a, b) => b.dv - a.dv);
 }
 
@@ -197,6 +198,7 @@ async function main() {
   const t0 = Date.now();
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
   const map = JSON.parse(await readFile(MAP, 'utf8'));
+  const zh = JSON.parse(await readFile(NAMES, 'utf8'));
   const prev = await loadPrevious();
   const spy = await yahooBars('SPY', '2y');
   const date = spy.at(-1).date;
@@ -319,7 +321,7 @@ async function main() {
     const [sector, industry] = map[sym] ?? [];
     const q = quality[sym]?.checks ? quality[sym] : qualityChecks(quality[sym]?.raw ?? {}, sector);
     stocks[sym] = {
-      name, ...(ex ? { ex } : {}), ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: cap == null ? null : Math.round(cap / 1e6), price: m.price,
+      name, ...(zh[sym] ? { zh: zh[sym] } : {}), ...(ex ? { ex } : {}), ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: cap == null ? null : Math.round(cap / 1e6), price: m.price,
       r1: r4(m.r1), r5: r4(m.r5), r21: r4(m.r21), r63: r4(m.r63), atr: r4(m.atr), dv: Math.round(m.dv / 1e6),
       q: { asOf: q.asOf, growth: r4(q.growth), margin: r4(q.margin), checks: q.checks, passed: q.passed, known: q.known, good: q.good },
       // The rule: status, record close (all-time if exact, else 1 year), 200-day average, half-year return, conditions 2 and 3.

@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { PERIODS, periodReturn } from '../quant/indicators.js';
 import { fmtNum } from '../lib/format.js';
 import { WATCHABLE, watchableBySym, newsMatchesWatchlist } from '../lib/watchlist.js';
-import { fmtDay, phaseInfo, standing } from '../lib/intel.js';
+import { fmtDay, nameOf, phaseInfo, standing } from '../lib/intel.js';
 import { btn, PageHead, Pct, Status } from './ui.jsx';
 import Icon from './Icon.jsx';
+import Logo from './Logo.jsx';
 
 const DAY = PERIODS.find((p) => p.key === '1D');
 
@@ -20,7 +21,7 @@ export default function Watchlist({ watch, snapshot, news, intel, onOpenStock, o
     return {
       sym,
       x,
-      name: st?.name ?? watchableBySym[sym]?.name ?? '目前沒有資料',
+      name: (st && nameOf(st)) ?? watchableBySym[sym]?.name ?? '目前沒有資料',
       industry: x && intel.industries[x.ind],
       etf: !x && bars,
       price: st?.price ?? bars?.[bars.length - 1]?.close,
@@ -83,6 +84,7 @@ export default function Watchlist({ watch, snapshot, news, intel, onOpenStock, o
             return (
               <li key={r.sym} className="flex items-center gap-2 py-3">
                 <button onClick={() => (r.x ? onOpenStock(r.sym) : onSelect(r.sym))} disabled={!r.x && !r.etf} className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left">
+                  <Logo sym={r.sym} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
                       <span className="font-medium underline-offset-4 group-enabled:group-hover:underline">{r.sym}</span>

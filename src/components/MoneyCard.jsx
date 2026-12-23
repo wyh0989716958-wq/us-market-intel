@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { PHASES, REACH, groupRows, inPhase, moneyStory, phaseKey } from '../lib/intel.js';
 import { btn, Status } from './ui.jsx';
+import Logo from './Logo.jsx';
 
 const ROWS = 6;
 
@@ -82,6 +83,7 @@ function Pick({ x, onOpen, className }) {
   const listed = x.s.st > 0;
   return (
     <button onClick={() => onOpen(x.sym)} title={x.name} className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm transition-colors hover:bg-sec2 ${className}`}>
+      <Logo sym={x.sym} size="xs" />
       {listed && <span className="h-2 w-2 rounded-full" style={{ background: x.s.st === 2 ? '#1a9e4b' : '#2f7de1' }} aria-hidden />}
       <span className={listed ? 'font-medium' : ''}>{x.sym}</span>
       {listed ? <span className="sr-only">{x.s.st === 2 ? '已站上新高' : '快到新高'}</span> : <span className="num text-mute">{Math.round(x.gap * 100)}%</span>}

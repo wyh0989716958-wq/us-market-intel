@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ALL_GROUPS } from '../config/universe.js';
-import { phaseInfo, standing } from '../lib/intel.js';
+import { nameOf, phaseInfo, standing } from '../lib/intel.js';
 import { Modal, Status } from './ui.jsx';
 import Icon from './Icon.jsx';
+import Logo from './Logo.jsx';
 
 const MAX = 8;
 
@@ -14,7 +15,7 @@ export default function SearchDialog({ intel, onOpen, onOpenGroup, onClose }) {
     () => [
       ...Object.entries(intel?.industries ?? {}).map(([key, i]) => ({ sym: i.name, name: '族群', dv: Infinity, key, status: phaseInfo(i) })),
       ...ALL_GROUPS.map((g) => ({ sym: g.ticker, name: `${g.name}（板塊 ETF）`, dv: Infinity })),
-      ...Object.entries(intel?.stocks ?? {}).map(([sym, x]) => ({ sym, name: x.name, ind: intel.industries[x.ind]?.name, dv: x.dv, status: standing(x) })),
+      ...Object.entries(intel?.stocks ?? {}).map(([sym, x]) => ({ sym, name: nameOf(x), en: x.name, ind: intel.industries[x.ind]?.name, dv: x.dv, status: standing(x) })),
     ],
     [intel],
   );
@@ -25,7 +26,7 @@ export default function SearchDialog({ intel, onOpen, onOpenGroup, onClose }) {
       const s = p.sym.toLowerCase();
       if (s === needle) return 0;
       if (s.startsWith(needle)) return 1;
-      if (p.name.toLowerCase().includes(needle)) return 2;
+      if (p.name.toLowerCase().includes(needle) || p.en?.toLowerCase().includes(needle)) return 2;
       return p.ind?.toLowerCase().includes(needle) ? 3 : 9;
     };
     return pool.map((p) => [rank(p), p]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || b[1].dv - a[1].dv).slice(0, MAX).map(([, p]) => p);
@@ -70,6 +71,7 @@ export default function SearchDialog({ intel, onOpen, onOpenGroup, onClose }) {
             const s = p.status;
             return (
               <li key={p.sym} id={`found-${i}`} role="option" aria-selected={i === at} onClick={() => go(p)} onPointerMove={() => setAt(i)} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-3 py-1.5 ${i === at ? 'bg-sec' : ''}`}>
+                {p.key ? <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sec2"><Icon name="flow" /></span> : <Logo sym={p.sym} size="sm" />}
                 <span className="min-w-0 flex-1 truncate"><span className="font-medium">{p.sym}</span> <span className="text-mute">{p.name}</span></span>
                 {s && <Status color={s.color} className="shrink-0 text-sm text-mute">{s.text}</Status>}
               </li>

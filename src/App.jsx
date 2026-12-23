@@ -20,10 +20,13 @@ import SectorDrawer from './components/SectorDrawer.jsx';
 import SourcePanel from './components/SourcePanel.jsx';
 import SearchDialog from './components/SearchDialog.jsx';
 import GateChart from './components/GateChart.jsx';
-import { Block, Facts, PageHead, Pct } from './components/ui.jsx';
+import Ticker from './components/Ticker.jsx';
+import Calendar from './components/Calendar.jsx';
+import { useCalendar } from './hooks/useCalendar.js';
+import { Block, PageHead } from './components/ui.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-const NAMES = { today: '今天', groups: '資金流向', cands: '可交易標的', rules: '買賣規則', news: '新聞時事', more: '大盤與板塊', watch: '自選股' };
+const NAMES = { today: '今天', groups: '資金流向', cands: '可交易標的', rules: '買賣規則', news: '新聞時事', calendar: '行事曆', more: '大盤與板塊', watch: '自選股' };
 
 const TOAST = {
   snapshot: (d) => `已載入最近一次自動更新的資料（資料日 ${d}）`,
@@ -44,6 +47,7 @@ export default function App() {
 function Dashboard() {
   const { snapshot, intel, analysis, ready, loading, refresh } = useMarketData();
   const watch = useWatchlist(intel);
+  const releases = useCalendar(intel?.generatedAt);
   const news = useMemo(() => mergeNews(snapshot.news, snapshot.sources.news === 'mock' ? null : intel, watch.set), [snapshot.news, snapshot.sources.news, intel, watch.set]);
   const [dialog, setDialog] = useState(null); // 'source' | 'search' | 'menu'
   const [newsSector, setNewsSector] = useState(null);
@@ -131,12 +135,13 @@ function Dashboard() {
             <span className="text-white/70">{mock ? '不是真實行情，點這裡看怎麼產生真實資料。' : snapshot.warnings[0]}</span>
           </button>
         )}
+        <Ticker indices={analysis.indices} />
         <main id="main" tabIndex={-1} className="mx-auto max-w-[1312px] px-4 pb-28 outline-none md:px-7 md:pb-12 nav:px-10">
           {analysis.error ? (
             <p className="card mt-8 p-6 text-bad">資料計算失敗：{analysis.error}</p>
           ) : (
             <ErrorBoundary key={tab} name={NAMES[tab]}>
-              {tab === 'today' && <Today {...{ intel, analysis, news, watch, updated }} onOpenStock={openPanel} onOpenGroup={openGroup} onTab={goTab} onSearch={() => setDialog('search')} />}
+              {tab === 'today' && <Today {...{ intel, watch, updated }} onOpenStock={openPanel} onOpenGroup={openGroup} onTab={goTab} onSearch={() => setDialog('search')} />}
               {tab === 'cands' && (intel ? <Candidates {...{ intel, watch, group }} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onShowRules={() => goTab('rules')} onToast={notify} /> : <NoMarketData title={NAMES.cands} />)}
               {tab === 'groups' && (intel ? <Groups key={focus?.at} {...{ intel, watch, news }} focus={focus?.key} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} /> : <NoMarketData title={NAMES.groups} />)}
               {tab === 'rules' && <Rules intel={intel} />}
@@ -153,11 +158,11 @@ function Dashboard() {
                   isMock={snapshot.sources.news === 'mock'}
                 />
               )}
+              {tab === 'calendar' && <Calendar intel={intel} values={releases} onOpenStock={openPanel} />}
               {tab === 'watch' && <Watchlist {...{ watch, snapshot, news, intel }} onOpenStock={openPanel} onSelect={openPanel} onShowNews={showWatchNews} onToast={notify} />}
               {tab === 'more' && (
                 <>
                   <PageHead title={NAMES.more} sub="大盤走勢，還有各板塊 ETF 的價格強弱。" />
-                  <Facts className="mb-7" items={analysis.indices.map((i) => [i.name, <Pct key={i.ticker} value={i.chg} />])} />
                   <div className="grid min-w-0 gap-9">
                     {intel?.market.history && <Block title="SPY 和 200 日均線" note="大盤條件看這兩條線"><GateChart history={intel.market.history} since={intel.market.since} up={intel.market.up} /></Block>}
                     <div className="grid min-w-0 items-start gap-x-6 gap-y-9 lg:grid-cols-5">

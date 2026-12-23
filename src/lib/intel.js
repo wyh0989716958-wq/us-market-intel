@@ -33,6 +33,9 @@ export const fmtGrowth = (x) => (x == null ? '—' : x > 9.99 ? '>999%' : `${x >
 export const fmtMoney = (m) => (m == null ? '—' : m >= 1e6 ? `$${(m / 1e6).toFixed(1)} 兆` : m >= 100 ? `$${(m / 100).toFixed(m >= 10000 ? 0 : 1)} 億` : `$${m * 100} 萬`);
 export const fmtDay = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
 
+/** The Chinese name when there is a common one (scripts/names-zh.json), otherwise the English name. */
+export const nameOf = (x) => x.zh ?? x.name;
+
 /** How far the price still has to rise to reach the record close. 0 when it is there. */
 export const gapOf = (x) => Math.max(0, x.s.rec / x.price - 1);
 /** "0.0%" would read as "already there". */

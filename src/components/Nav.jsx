@@ -11,6 +11,7 @@ const GROUPS = [
     { key: 'rules', label: '買賣規則', short: '規則', icon: 'rules' },
   ] },
   { title: '市場', items: [
+    { key: 'calendar', label: '行事曆', short: '行事曆', icon: 'calendar' },
     { key: 'news', label: '新聞時事', short: '新聞', icon: 'news' },
     { key: 'more', label: '大盤與板塊', short: '大盤', icon: 'market' },
   ] },
@@ -89,7 +90,7 @@ export function SideNav({ tab, onTab, counts, updated, onOpenSource, onRefresh, 
 
 export function PhoneTop({ onSearch, onRefresh, loading }) {
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 items-center gap-2.5 bg-canvas pl-4 pr-2 md:hidden">
+    <header className="flex min-h-14 items-center gap-2.5 bg-canvas pl-4 pr-2 md:hidden">
       <Mark /> <span className="mr-auto font-medium">美股情報局</span>
       <button onClick={onRefresh} disabled={loading} aria-label="重新整理" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-sec active:bg-sec2 disabled:opacity-50"><Icon name="refresh" className={`h-5 w-5 ${loading ? 'animate-spin' : ''}`} /></button>
       <button onClick={onSearch} aria-label="找股票" className="flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-sec active:bg-sec2"><Icon name="search" className="h-5 w-5" /></button>

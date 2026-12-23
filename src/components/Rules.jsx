@@ -118,7 +118,7 @@ function StopCalculator() {
   const result = shares * (stop - buy);
   const input = 'num mt-1 block min-h-11 w-full rounded-xl border border-edge bg-canvas px-3 text-right text-base text-ink focus:border-ink';
   return (
-    <section className="card p-5 md:p-6 lg:sticky lg:top-6">
+    <section className="card p-5 md:p-6 lg:sticky lg:top-20">
       <h2 className="font-medium">算停損價</h2>
       <div className="mt-3 grid grid-cols-2 gap-3 text-sm text-mute">
         <label>買進價<input name="buy" autoComplete="off" inputMode="decimal" value={f.buy} onChange={set('buy')} className={input} /></label>

@@ -32,8 +32,9 @@ export default function SourcePanel({ snapshot, intel, onClose }) {
       <div className="space-y-2 text-sm">
         <p>美股開盤期間每小時更新一次，其他時間每天更新 4 次。排程由 GitHub 執行，有時會晚幾十分鐘到幾小時，請以上面的時間為準。</p>
         <p>抓不到新資料時，會保留上一次的資料。資料超過 4 天沒有更新，就不列標的。</p>
+        <p>最上面的行情列由 <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="underline decoration-edge underline-offset-4 hover:decoration-ink">TradingView</a> 提供，會即時跳動。指數是 24 小時交易的合約報價，和收盤指數會差一點。標「D」的晚 15 分鐘。</p>
         <p className="text-mute">
-          行情、產業、財報與英文新聞：{PROVIDER[snapshot.provider] ?? 'Yahoo Finance'}。中文新聞：鉅亨網。股票名單與財報日：Nasdaq。都是免費來源，可能延遲或有錯，下單前請以券商報價為準。
+          行情、產業、財報與英文新聞：{PROVIDER[snapshot.provider] ?? 'Yahoo Finance'}。中文新聞：鉅亨網。股票名單、財報日與經濟數據預估值：Nasdaq。經濟數據日期：美國勞工統計局、經濟分析局、普查局、聯準會。公司 logo：Parqet。中文公司名：鉅亨網與維基百科。都是免費來源，可能延遲或有錯，下單前請以券商報價為準。
         </p>
       </div>
 

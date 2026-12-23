@@ -1,9 +1,10 @@
-import { CHECKS, checklist, fmtDay, fmtGrowth, fmtMoney, movesEnough, phaseInfo, tradingViewUrl } from '../lib/intel.js';
+import { CHECKS, checklist, fmtDay, fmtGrowth, fmtMoney, movesEnough, nameOf, phaseInfo, tradingViewUrl } from '../lib/intel.js';
 import { fmtNum } from '../lib/format.js';
 import { btn, Modal, Pct, Row, Status, WatchButton } from './ui.jsx';
 import { stopFrom } from '../quant/strategy.js';
 import NewsList from './NewsList.jsx';
 import Icon from './Icon.jsx';
+import Logo from './Logo.jsx';
 
 const MARK = { pass: ['check', 'text-good', '合格'], fail: ['cross', 'text-bad', '不合格'] };
 const NONE = ['minus', 'text-mute', '沒有資料'];
@@ -25,14 +26,18 @@ export default function StockDrawer({ sym, intel, news, watch, onOpenGroup, onCl
       label={`${sym} 詳情`}
       onClose={onClose}
       header={
-        <>
-            <h2 className="text-xl font-medium">{sym} <span className="text-base font-normal text-mute">{s.name}</span></h2>
+        <div className="flex items-start gap-4">
+          <Logo sym={sym} size="lg" />
+          <div className="min-w-0">
+            <h2 className="text-xl font-medium">{sym} <span className="text-base font-normal">{nameOf(s)}</span></h2>
+            {s.zh && <p lang="en" className="text-sm text-mute">{s.name}</p>}
             <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
               <span className="num text-lg font-medium">{fmtNum(s.price)}</span>
               <Pct value={s.r1} />
               <span className="text-sm text-mute">市值 {fmtMoney(s.cap)}</span>
             </div>
-        </>
+          </div>
+        </div>
       }
     >
 
