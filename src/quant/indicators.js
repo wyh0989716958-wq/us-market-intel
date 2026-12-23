@@ -48,19 +48,19 @@ export function quadrantOf(ratio, momentum) {
 }
 
 export const QUADRANTS = {
-  leading: { label: '領先', en: 'Leading', color: '#22c55e' },
-  weakening: { label: '轉弱', en: 'Weakening', color: '#eab308' },
-  lagging: { label: '落後', en: 'Lagging', color: '#ef4444' },
-  improving: { label: '改善', en: 'Improving', color: '#3b82f6' },
+  leading: { label: '領先', en: 'Leading', color: '#1a9e4b' },
+  weakening: { label: '轉弱', en: 'Weakening', color: '#c98a00' },
+  lagging: { label: '落後', en: 'Lagging', color: '#d73a49' },
+  improving: { label: '改善', en: 'Improving', color: '#2f7de1' },
 };
 
 export const PERIODS = [
-  { key: '1D', label: '1日', days: 1 },
-  { key: '1W', label: '1週', days: 5 },
-  { key: '1M', label: '1月', days: 21 },
-  { key: '3M', label: '3月', days: 63 },
+  { key: '1D', label: '1 日', days: 1 },
+  { key: '1W', label: '1 週', days: 5 },
+  { key: '1M', label: '1 月', days: 21 },
+  { key: '3M', label: '3 月', days: 63 },
   { key: 'YTD', label: '今年', days: 'ytd' },
-  { key: '1Y', label: '1年', days: 252 },
+  { key: '1Y', label: '1 年', days: 252 },
 ];
 
 export function periodReturn(bars, period) {

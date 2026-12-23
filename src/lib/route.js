@@ -1,11 +1,11 @@
-// The open tab and detail panel live in the address (#groups, #cands/FTNT). A reload or a shared link comes
-// back to the same place, and the phone's back button closes a panel instead of leaving the site.
+// The open page and detail panel live in the address (#groups, #cands/FTNT). A reload or a shared link comes
+// back to the same place, and the back button closes a panel or returns to the page before.
 import { useCallback, useEffect, useState } from 'react';
 
-const TABS = ['cands', 'groups', 'watch', 'news', 'more'];
+const TABS = ['today', 'cands', 'groups', 'rules', 'news', 'more', 'watch'];
 const read = () => {
   const [tab, open] = window.location.hash.slice(1).split('/');
-  return { tab: TABS.includes(tab) ? tab : 'cands', open: /^[A-Z][A-Z.]{0,7}$/.test(open ?? '') ? open : null };
+  return { tab: TABS.includes(tab) ? tab : 'today', open: /^[A-Z][A-Z.]{0,7}$/.test(open ?? '') ? open : null };
 };
 const write = ({ tab, open }) => `#${tab}${open ? `/${open}` : ''}`;
 
@@ -20,7 +20,7 @@ export function useRoute() {
 
   const setTab = useCallback((tab) => {
     const next = { tab, open: null };
-    window.history.replaceState(null, '', write(next));
+    if (write(next) !== window.location.hash) window.history.pushState(null, '', write(next));
     setRoute(next);
   }, []);
 
@@ -32,8 +32,12 @@ export function useRoute() {
 
   const closePanel = useCallback(() => {
     if (window.history.state?.panel) window.history.back(); // opened here: popstate closes it
-    else setTab(read().tab); // opened by a link: there is nothing to go back to
-  }, [setTab]);
+    else {
+      const next = { ...read(), open: null }; // opened by a link: there is nothing to go back to
+      window.history.replaceState(null, '', write(next));
+      setRoute(next);
+    }
+  }, []);
 
   return { ...route, setTab, openPanel, closePanel };
 }

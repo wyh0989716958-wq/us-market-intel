@@ -5,15 +5,20 @@
 //   2. the stock closed above its 200-day average
 //   3. it gained more than SPY over 126 trading days (about half a year)
 //   4. SPY closed above its own 200-day average
-// The site checks 2–4 exactly and tells how far 1 is. The 1-hour confirmation, the buy and the stop
-// belong to the TradingView script. Prices are split-adjusted but not dividend-adjusted, as on TradingView.
+// Sell: when the price falls 25% from the highest price since the buy. That stop only ever moves up.
+// The site checks 2–4 exactly and tells how far 1 is. The 1-hour confirmation and the real stop of a
+// position (it needs the highest price since that buy) belong to the TradingView script. Prices are split-adjusted but not dividend-adjusted, as on TradingView.
 
 export const RULE = {
   near: 0.05, // "close to a record": 6 to 8 out of 10 such stocks made one within 20 trading days (D-029)
   minAtr: 0.025, // 42-day ATR ≥ 2.5% of price: better account return in both test periods (D-029)
   minTurnover: 2e7, // median 50-day turnover in USD, as in the tests
   minAgeDays: 365, // needs a year of history
+  trail: 0.25, // sell when the price falls this far from the highest price since the buy
 };
+
+/** Stop for a position whose highest price since the buy is `high` (D-040). */
+export const stopFrom = (high) => high * (1 - RULE.trail);
 
 const max = (a) => a.reduce((m, x) => (x > m ? x : m), -Infinity);
 
@@ -62,6 +67,14 @@ export function marketGate(dates, closes) {
   let i = e;
   while (i > 0 && up(i - 1) === now) i--;
   return { up: now, close: closes[e], m200: smaLast(closes, 200), r126: returnOver(closes, 126), date: dates[e], since: up(i - 1) == null ? null : dates[i] };
+}
+
+/** The last n closes with their 200-day averages, for the chart next to the market light. */
+export function gateHistory(dates, closes, n = 126) {
+  const from = Math.max(199, closes.length - n);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const idx = closes.map((_, i) => i).slice(from);
+  return { dates: idx.map((i) => dates[i]), close: idx.map((i) => r2(closes[i])), m200: idx.map((i) => r2(smaLast(closes.slice(0, i + 1), 200))) };
 }
 
 /** Wilder average true range as a share of price. bars: { high, low, close } */

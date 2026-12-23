@@ -1,11 +1,13 @@
 // Helpers around market.json: stocks that fit the trading rule, industries, per-stock news.
 // Imported by the fetch job too, so keep it free of browser-only code.
 
+import { closeMinute } from '../config/calendar.js';
+
 export const STATES = {
-  inflow: { label: '資金流入', color: '#22c55e' },
-  warming: { label: '開始升溫', color: '#38bdf8' },
-  neutral: { label: '持平', color: '#7d8590' },
-  outflow: { label: '資金流出', color: '#ef4444' },
+  inflow: { label: '資金流入', color: '#1a9e4b' },
+  warming: { label: '開始升溫', color: '#2f7de1' },
+  neutral: { label: '持平', color: '#a39b92' },
+  outflow: { label: '資金流出', color: '#d73a49' },
 };
 
 export const CHECKS = [
@@ -25,6 +27,8 @@ export const fmtDay = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 
 
 /** How far the price still has to rise to reach the record close. 0 when it is there. */
 export const gapOf = (x) => Math.max(0, x.s.rec / x.price - 1);
+/** "0.0%" would read as "already there". */
+export const fmtGap = (g) => (g > 0 && g < 0.0005 ? '不到 0.1%' : `${(g * 100).toFixed(1)}%`);
 export const movesEnough = (x) => (x.s.vol ?? 0) >= MIN_VOL;
 
 /** Stocks that pass conditions 2 and 3 and are at, or within 5% of, their record close. */
@@ -36,10 +40,10 @@ export function candidates(intel, { calm = false } = {}) {
 
 /** One short phrase about where a stock stands against the rule, for the watchlist and chips. */
 export function standing(x) {
-  if (x.s.st === 2) return { text: '站上新高', color: '#22c55e' };
-  if (x.s.st === 1) return { text: `差 ${(gapOf(x) * 100).toFixed(1)}% 到新高`, color: '#38bdf8' };
+  if (x.s.st === 2) return { text: '站上新高', color: '#1a9e4b' };
+  if (x.s.st === 1) return { text: `差 ${fmtGap(gapOf(x))} 到新高`, color: '#2f7de1' };
   const why = !x.s.above ? '在 200 日均線下' : !x.s.strong ? '半年輸給大盤' : `離高點 ${(gapOf(x) * 100).toFixed(0)}%`;
-  return { text: x.s.usable ? why : '不適用這套策略', color: '#7d8590' };
+  return { text: x.s.usable ? why : '不適用這套策略', color: '#a39b92' };
 }
 
 /** The four conditions of the TradingView script, for one stock. */
@@ -49,7 +53,7 @@ export function checklist(x, intel) {
   const m = intel.market;
   const at = x.price >= x.s.rec;
   return [
-    { label: x.s.exact ? '站上歷史最高收盤' : '站上近一年最高收盤', ok: at, value: `${n(x.price)} / ${n(x.s.rec)}`, note: at ? null : `還差 ${(gapOf(x) * 100).toFixed(1)}%${x.s.exact ? '' : '，歷史最高可能更高'}` },
+    { label: x.s.exact ? '站上歷史最高收盤' : '站上近一年最高收盤', ok: at, value: `${n(x.price)} / ${n(x.s.rec)}`, note: at ? null : `還差 ${fmtGap(gapOf(x))}${x.s.exact ? '' : '，歷史最高可能更高'}` },
     { label: '高於 200 日均線', ok: x.s.above, value: `${n(x.price)} / ${n(x.s.m200)}` },
     { label: '半年比大盤強', ok: x.s.strong, value: `${p(x.s.r126)} / SPY ${p(m.r126)}` },
     { label: '大盤在 200 日均線上', ok: m.up, value: `SPY ${n(m.close)} / ${n(m.m200)}` },
@@ -98,12 +102,12 @@ export const tvSymbol = (sym, x) => (x?.ex ? `${x.ex}:${sym}` : sym);
 export const tradingViewUrl = (sym, x) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol(sym, x))}`;
 export const translateUrl = (text) => `https://translate.google.com/?sl=en&tl=zh-TW&op=translate&text=${encodeURIComponent(text)}`;
 
-/** True when the data was fetched before that day's 16:00 New York close. */
+/** True when the data was fetched before that day's New York close: 16:00, or 13:00 on a short day. */
 export function isIntraday(generatedAt, dataDate) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
       .formatToParts(new Date(generatedAt))
       .map((p) => [p.type, p.value]),
   );
-  return `${parts.year}-${parts.month}-${parts.day}` === dataDate && Number(parts.hour) < 16;
+  return `${parts.year}-${parts.month}-${parts.day}` === dataDate && Number(parts.hour) * 60 + Number(parts.minute) < closeMinute(dataDate);
 }

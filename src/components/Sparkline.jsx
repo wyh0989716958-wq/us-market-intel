@@ -5,7 +5,7 @@ export default function Sparkline({ data, width = 80, height = 24, color, fluid 
   const max = Math.max(...data);
   const span = max - min || 1;
   const pts = data.map((v, i) => `${(i / (data.length - 1)) * width},${height - ((v - min) / span) * (height - 2) - 1}`).join(' ');
-  const stroke = color ?? (data[data.length - 1] >= data[0] ? '#22c55e' : '#ef4444');
+  const stroke = color ?? (data[data.length - 1] >= data[0] ? '#15803d' : '#cb2431');
   return (
     <svg
       width={fluid ? '100%' : width}
@@ -15,7 +15,7 @@ export default function Sparkline({ data, width = 80, height = 24, color, fluid 
       className="block"
       aria-hidden
     >
-      <polyline points={pts} fill="none" stroke={stroke} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline points={pts} fill="none" stroke={stroke} strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

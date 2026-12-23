@@ -15,7 +15,7 @@ export default class ErrorBoundary extends Component {
   render() {
     if (this.state.error) {
       return (
-        <div className="panel p-4 text-sm text-red-300">
+        <div className="card p-5 text-sm text-bad">
           「{this.props.name}」載入失敗：{this.state.error.message}
           <button className="ml-2 underline" onClick={() => this.setState({ error: null })}>重試</button>
         </div>

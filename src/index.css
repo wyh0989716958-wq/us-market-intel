@@ -1,95 +1,158 @@
 @import "tailwindcss";
 
+/* Colours, type and radii: see DESIGN.md. Colour belongs to the content (status, gains, charts), not the interface. */
 @theme {
-  --color-ink-950: #07090d;
-  --color-ink-900: #0d1117;
-  --color-ink-850: #111722;
-  --color-ink-800: #161b22;
-  --color-line: #1f2630;
-  --color-line-strong: #2d3644;
-  --color-fg: #c9d1d9;
-  --color-muted: #7d8590;
-  --color-accent: #38bdf8;
+  --color-canvas: #ffffff;
+  --color-ink: #0a0a0a;
+  --color-mute: #59534d;
+  --color-surface: #f9f8f6;
+  --color-sec: #f2f1ef;
+  --color-sec2: #e8e7e5;
+  --color-sec3: #dedcd9;
+  --color-hair: #0a0a0a14;
+  --color-edge: #0a0a0a40;
+  --color-good: #15803d;
+  --color-bad: #cb2431;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.875rem;
+
+  /* md: icon rail. nav: full menu on the left. */
+  --breakpoint-nav: 77.5rem;
+
   --font-sans: "Noto Sans TC Variable", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* Mostly read on laptops and landscape tablets: larger text there (DESIGN.md). */
-@media (min-width: 64rem) {
+@layer base {
   html {
-    font-size: 17px;
+    color-scheme: light;
+    scroll-padding: 5rem 0 6rem; /* keep focused items clear of the fixed bars */
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: rgb(10 10 10 / 0.08);
   }
-}
 
-html {
-  color-scheme: dark;
-  scrollbar-gutter: stable;
-  scroll-padding: 7rem 0 5rem; /* keep focused items clear of the fixed header and tab bar */
-  -webkit-tap-highlight-color: rgb(56 189 248 / 0.15);
-}
-
-/* The page behind an open dialog stays still. */
-html:has(dialog[open]) {
-  overflow: hidden;
-}
-
-h1,
-h2,
-h3 {
-  text-wrap: balance;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
-::selection {
-  background: rgb(56 189 248 / 0.3);
-}
-
-button,
-a,
-select,
-summary {
-  touch-action: manipulation;
-}
-
-button:enabled {
-  cursor: pointer;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    animation: none !important;
-    transition: none !important;
+  /* The page behind an open dialog stays still. */
+  html:has(dialog[open]) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
   }
-}
 
-html,
-body {
-  background: var(--color-ink-950);
-  color: var(--color-fg);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  b,
+  strong {
+    font-weight: 500;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-ink);
+    color: #fff;
+  }
+
+  ::placeholder {
+    color: #6f6860;
+    opacity: 1;
+  }
+
+  button,
+  a,
+  select,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  button:enabled,
+  label:has(input),
+  summary {
+    cursor: pointer;
+  }
 }
 
 .num {
   font-variant-numeric: tabular-nums;
 }
 
-.panel {
-  background: var(--color-ink-900);
-  border: 1px solid var(--color-line);
-  border-radius: 0.75rem;
+.card {
+  background: var(--color-surface);
+  border-radius: 1rem;
 }
 
-/* Short rows of chips that swipe on touch screens; everything in them is reachable elsewhere too. */
+/* Rows of pills that swipe on touch screens. */
 .no-scrollbar {
   scrollbar-width: none;
 }
 
 .scroll-thin {
   scrollbar-width: thin;
-  scrollbar-color: #2d3644 transparent;
+  scrollbar-color: #c9c5c0 transparent;
+}
+
+/* Dialogs come from the edge they belong to; closing is instant so it never gets in the way. */
+dialog[open] {
+  transition:
+    transform 240ms var(--ease-out),
+    opacity 160ms ease-out;
+}
+dialog[open]::backdrop {
+  background: rgb(10 10 10 / 0.4);
+  transition: background-color 160ms ease-out;
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  dialog[open].side {
+    opacity: 1;
+    transform: translateY(100%);
+  }
+  dialog[open]::backdrop {
+    background: rgb(10 10 10 / 0);
+  }
+}
+@media (min-width: 40rem) {
+  @starting-style {
+    dialog[open].side {
+      transform: translateX(100%);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
 }

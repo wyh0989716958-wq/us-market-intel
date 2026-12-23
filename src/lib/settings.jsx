@@ -1,8 +1,8 @@
 // User preferences (QA B-08): up/down color convention, persisted in localStorage.
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-const GREEN = { rgb: [34, 197, 94], text: 'text-emerald-400', bg: 'bg-emerald-500', hex: '#22c55e' };
-const RED = { rgb: [239, 68, 68], text: 'text-red-400', bg: 'bg-red-500', hex: '#ef4444' };
+const GREEN = { rgb: [26, 158, 75], text: 'text-good', bg: 'bg-good', hex: '#15803d' };
+const RED = { rgb: [215, 58, 73], text: 'text-bad', bg: 'bg-bad', hex: '#cb2431' };
 
 const Ctx = createContext(null);
 

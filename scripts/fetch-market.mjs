@@ -17,7 +17,7 @@ import { get, mapLimit, yahooBars, yahooChart, ySym, parseRss, logger } from './
 import { INDUSTRY_ZH } from './industry-zh.mjs';
 import { classify, isNews } from '../src/services/newsClassify.js';
 import { alignTo, stockMetrics, industryRadar, qualityChecks, MIN_MEMBERS } from '../src/quant/radar.js';
-import { RULE, candidate, marketGate, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
+import { RULE, candidate, marketGate, gateHistory, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
 import { isIntraday } from '../src/lib/intel.js';
 
 const OUT = new URL('../public/data/market.json', import.meta.url);
@@ -321,7 +321,7 @@ async function main() {
   }
 
   const done = completed(spy);
-  const market = { ...marketGate(done.map((b) => b.date), spyCloses), price: spy.at(-1).raw };
+  const market = { ...marketGate(done.map((b) => b.date), spyCloses), price: spy.at(-1).raw, history: gateHistory(done.map((b) => b.date), spyCloses) };
   const size = await save({ v: VERSION, generatedAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, industries, stocks, news });
   const states = Object.values(industries).reduce((o, i) => ((o[i.state] = (o[i.state] ?? 0) + 1), o), {});
   log(`done in ${secs()} → public/data/market.json (${size} KB)`);

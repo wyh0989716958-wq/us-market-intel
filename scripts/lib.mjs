@@ -37,6 +37,25 @@ export async function mapLimit(items, limit, fn, pause = 150) {
 // ---------- Yahoo chart ----------
 export const ySym = (s) => s.replace('.', '-');
 
+/**
+ * QA-6 T-01: Yahoo can leave a past day empty for hours (12/22 was still empty in the middle of 12/23). Every
+ * day change, average and the market light then skip that day. The hourly chart has it, and its
+ * `previousClose` is the official close of the session before the newest one.
+ */
+export function fillGaps(bars, gaps, hourly, prevClose) {
+  const latest = bars.at(-1)?.date;
+  const before = gaps.filter((d) => d < latest).sort().at(-1);
+  const filled = gaps.flatMap((date) => {
+    const h = hourly.filter((b) => b.date === date);
+    if (!h.length || date >= latest) return [];
+    const isPrevious = date === before && !bars.some((b) => b.date > date && b.date < latest);
+    const c = isPrevious && prevClose > 0 ? prevClose : h.at(-1).raw;
+    const high = Math.max(c, ...h.map((b) => b.high ?? c));
+    return [{ high, low: Math.min(c, ...h.map((b) => b.low ?? c)), rawHigh: high, date, close: +c.toFixed(2), raw: +c.toFixed(4), volume: h.reduce((v, b) => v + b.volume, 0) }];
+  });
+  return [...bars, ...filled].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /** range: '1y', '2y'… or 'all'. Yahoo quietly returns quarterly bars for its own "max" range, so 'all' asks by date. */
 export async function yahooChart(sym, range, interval = '1d') {
   const span = range === 'all' ? `period1=0&period2=${Math.floor(Date.now() / 1000)}` : `range=${range}`;
@@ -52,10 +71,14 @@ export async function yahooChart(sym, range, interval = '1d') {
   // `raw` is split-adjusted only, like a TradingView chart: the trading rule compares record closes on it.
   const adj = r.indicators.adjclose?.[0]?.adjclose;
   const bars = [];
+  const gaps = [];
   r.timestamp.forEach((ts, i) => {
     const raw = q.close[i];
     const c = adj?.[i] ?? raw;
-    if (c == null || raw == null || !Number.isFinite(c)) return;
+    if (c == null || raw == null || !Number.isFinite(c)) {
+      gaps.push(day(ts));
+      return;
+    }
     // High/low are scaled by the same dividend factor as the close.
     const k = raw ? c / raw : 1;
     const hl = (x) => (x == null ? null : x * k);
@@ -70,7 +93,14 @@ export async function yahooChart(sym, range, interval = '1d') {
     bars.push({ high: m.regularMarketDayHigh ?? p, low: m.regularMarketDayLow ?? p, rawHigh: m.regularMarketDayHigh ?? p, date: day(m.regularMarketTime), close: +p.toFixed(2), raw: +p.toFixed(4), volume: m.regularMarketVolume ?? 0 });
   }
   // Yahoo can repeat the last day (intraday + close); keep the latest per date.
-  return { bars: [...new Map(bars.map((b) => [b.date, b])).values()], firstTrade: m.firstTradeDate ? day(m.firstTradeDate) : null };
+  let unique = [...new Map(bars.map((b) => [b.date, b])).values()];
+  // The hourly chart reaches back five sessions; older holes are left alone.
+  const recent = interval === '1d' && range !== 'all' ? gaps.filter((d) => d < unique.at(-1)?.date && d > (unique.at(-5)?.date ?? '')) : [];
+  if (recent.length) {
+    const h = await yahooChart(sym, '5d', '1h');
+    unique = fillGaps(unique, recent, h.bars1h, h.previousClose);
+  }
+  return { bars: unique, bars1h: interval === '1h' ? bars : undefined, previousClose: m.previousClose, firstTrade: m.firstTradeDate ? day(m.firstTradeDate) : null };
 }
 
 export const yahooBars = async (sym, range) => (await yahooChart(sym, range)).bars;

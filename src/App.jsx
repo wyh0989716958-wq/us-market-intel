@@ -3,35 +3,26 @@ import { useMarketData } from './hooks/useMarketData.js';
 import { SettingsProvider } from './lib/settings.jsx';
 import { useWatchlist } from './lib/watchlist.js';
 import { useRoute } from './lib/route.js';
-import Header from './components/Header.jsx';
-import TickerTape from './components/TickerTape.jsx';
+import { candidates, isIntraday, mergeNews } from './lib/intel.js';
+import { MoreSheet, PhoneBar, PhoneTop, SideNav } from './components/Nav.jsx';
+import Today from './components/Today.jsx';
+import Candidates from './components/Candidates.jsx';
+import Groups from './components/Groups.jsx';
+import Rules from './components/Rules.jsx';
+import NewsFeed from './components/NewsFeed.jsx';
+import Watchlist from './components/Watchlist.jsx';
+import Insights from './components/Insights.jsx';
 import RRGChart from './components/RRGChart.jsx';
 import RankingTable from './components/RankingTable.jsx';
 import Heatmap from './components/Heatmap.jsx';
-import NewsFeed from './components/NewsFeed.jsx';
-import Insights from './components/Insights.jsx';
-import Watchlist from './components/Watchlist.jsx';
-import SourcePanel from './components/SourcePanel.jsx';
-import SectorDrawer from './components/SectorDrawer.jsx';
-import MarketGate from './components/MarketGate.jsx';
-import Candidates from './components/Candidates.jsx';
-import Groups from './components/Groups.jsx';
 import StockDrawer from './components/StockDrawer.jsx';
-import { mergeNews } from './lib/intel.js';
-import { Panel, Seg } from './components/ui.jsx';
-import Icon from './components/Icon.jsx';
+import SectorDrawer from './components/SectorDrawer.jsx';
+import SourcePanel from './components/SourcePanel.jsx';
+import SearchDialog from './components/SearchDialog.jsx';
+import { Facts, PageHead, Pct } from './components/ui.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-// Mobile bottom navigation (QA B-01). On ≥lg the first, second and last are main views on the left;
-// news and the watchlist share the right column.
-const TABS = [
-  { key: 'cands', label: '標的', icon: 'M4 17l5-5 4 4 7-8M15 8h5v5' },
-  { key: 'groups', label: '族群', icon: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z' },
-  { key: 'watch', label: '自選', icon: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z' },
-  { key: 'news', label: '新聞', icon: 'M5 5h14v14H5zM8 9h8M8 13h8M8 17h5' },
-  { key: 'more', label: '更多', icon: 'M5 20V10M12 20V4M19 20v-7' },
-];
-const VIEWS = [['cands', '可交易標的'], ['groups', '可交易族群'], ['more', '大盤與板塊']];
+const NAMES = { today: '今天', cands: '可交易標的', groups: '可交易族群', rules: '買賣規則', news: '新聞時事', more: '大盤與板塊', watch: '自選股' };
 
 const TOAST = {
   snapshot: (d) => `已載入最近一次自動更新的資料（資料日 ${d}）`,
@@ -50,17 +41,14 @@ export default function App() {
 }
 
 function Dashboard() {
-  const { snapshot, intel, analysis, ready, loading, progress, refresh } = useMarketData();
+  const { snapshot, intel, analysis, ready, loading, refresh } = useMarketData();
   const watch = useWatchlist(intel);
   const news = useMemo(() => mergeNews(snapshot.news, snapshot.sources.news === 'mock' ? null : intel, watch.set), [snapshot.news, snapshot.sources.news, intel, watch.set]);
-  const [showSource, setShowSource] = useState(false);
+  const [dialog, setDialog] = useState(null); // 'source' | 'search' | 'menu'
   const [newsSector, setNewsSector] = useState(null);
   const [newsScope, setNewsScope] = useState('all');
   const [group, setGroup] = useState(null); // industry filter of the candidate list
   const { tab, open, setTab, openPanel, closePanel } = useRoute();
-  const [view, setView] = useState('cands'); // desktop left and right columns; both follow the tab
-  const [side, setSide] = useState('news');
-  useEffect(() => (VIEWS.some(([v]) => v === tab) ? setView(tab) : setSide(tab)), [tab]);
   const [toast, setToast] = useState(null);
 
   useEffect(() => {
@@ -77,138 +65,76 @@ function Dashboard() {
   }, [refresh, notify, analysis.asOfDate]);
 
   const goTab = useCallback((key) => {
+    setDialog(null);
     setTab(key);
-    if (VIEWS.some(([v]) => v === key)) window.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
   }, [setTab]);
 
-  const filterNews = useCallback(
-    (ticker) => {
-      setNewsSector(ticker);
-      setNewsScope('all');
-      goTab('news');
-    },
-    [goTab],
-  );
+  useEffect(() => {
+    document.title = `${NAMES[tab]}｜美股情報局`;
+  }, [tab]);
 
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setDialog((d) => (d === 'search' ? null : 'search'));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const filterNews = useCallback((ticker) => {
+    setNewsSector(ticker);
+    setNewsScope('all');
+    goTab('news');
+  }, [goTab]);
   const showWatchNews = useCallback(() => {
     setNewsScope('watch');
     setNewsSector(null);
     goTab('news');
   }, [goTab]);
 
-  const show = (key) => `${tab === key ? 'flex' : 'hidden'} ${view === key || side === key ? 'lg:flex' : 'lg:hidden'}`;
   const openGroup = analysis.groups.find((g) => g.ticker === open);
+  const counts = useMemo(() => ({ cands: intel ? candidates(intel).filter((c) => c.s.isNew).length : 0 }), [intel]);
 
   if (!ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-muted" role="status">
-        <span className="mr-2 h-2 w-2 animate-pulse rounded-full bg-accent" /> 載入市場數據…
-      </div>
+      <div className="flex min-h-dvh items-center justify-center text-mute" role="status">載入市場資料…</div>
     );
   }
 
+  const mock = snapshot.sources.prices === 'mock';
+  const intraday = !mock && isIntraday(snapshot.asOf, analysis.asOfDate);
+  const time = new Date(snapshot.asOf).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  const updated = mock ? '目前是模擬資料' : `${intraday ? '盤中' : '收盤'}行情，${time} 更新`;
+
   return (
-    <div className="min-h-screen pb-20 lg:pb-6">
-      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-ink-800 focus:px-4 focus:py-2 focus:text-white">跳到主要內容</a>
-      <header className="sticky top-0 z-30 border-b border-line bg-ink-950">
-        <Header snapshot={snapshot} analysis={analysis} loading={loading} progress={progress} onRefresh={onRefresh} onOpenSource={() => setShowSource(true)} />
-        <TickerTape indices={analysis.indices} />
-      </header>
+    <div className="min-h-dvh md:grid md:grid-cols-[84px_minmax(0,1fr)] nav:grid-cols-[224px_minmax(0,1fr)]">
+      <a href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main').focus(); }} className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-ink focus:px-5 focus:py-3 focus:text-white">跳到主要內容</a>
+      <PhoneTop onSearch={() => setDialog('search')} onRefresh={onRefresh} loading={loading} />
+      <SideNav tab={tab} onTab={goTab} counts={counts} updated={updated} onOpenSource={() => setDialog('source')} onRefresh={onRefresh} loading={loading} />
 
-      {(snapshot.sources.prices === 'mock' || snapshot.warnings.length > 0) && (
-        <div className="mx-auto max-w-[1680px] px-3 pt-3 sm:px-4">
-          <button
-            onClick={() => setShowSource(true)}
-            className="w-full rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-left text-sm text-amber-200 hover:bg-amber-500/10"
-          >
-            <Icon name="alert" className="mr-1.5 inline h-4 w-4 align-[-2px]" />
-            {snapshot.sources.prices === 'mock' ? (
-              <>目前顯示<b>模擬數據</b>，不是真實行情。點這裡看怎麼產生真實數據。</>
-            ) : (
-              snapshot.warnings[0]
-            )}
+      <div className="min-w-0">
+        {(mock || snapshot.warnings.length > 0) && (
+          <button onClick={() => setDialog('source')} className="flex min-h-11 w-full items-center gap-3 bg-ink px-4 py-2 text-left text-sm text-white md:px-7 nav:px-10">
+            <span className="font-medium">{mock ? '模擬資料' : '注意'}</span>
+            <span className="text-white/70">{mock ? '不是真實行情，點這裡看怎麼產生真實資料。' : snapshot.warnings[0]}</span>
           </button>
-        </div>
-      )}
-
-      {analysis.error ? (
-        <div className="m-4 panel p-6 text-red-300">資料計算失敗：{analysis.error}</div>
-      ) : (
-        <main id="main" tabIndex={-1} className="mx-auto grid outline-none max-w-[1680px] grid-cols-1 gap-4 p-3 sm:p-4 lg:grid-cols-12">
-          <div className={`${VIEWS.some(([v]) => v === tab) ? 'flex' : 'hidden lg:flex'} min-w-0 flex-col gap-4 lg:col-span-8 xl:col-span-9`}>
-            <div className="hidden lg:flex">
-              <Seg label="主要畫面" value={view} onChange={goTab} options={VIEWS} />
-            </div>
-            <div className={`${show('cands')} min-w-0 flex-col gap-4`}>
-              {intel ? (
-                <>
-                  <ErrorBoundary name="大盤燈號">
-                    <MarketGate intel={intel} />
-                  </ErrorBoundary>
-                  <ErrorBoundary name="可交易標的">
-                    <Candidates intel={intel} watch={watch} group={group} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onToast={notify} />
-                  </ErrorBoundary>
-                </>
-              ) : (
-                <NoMarketData title="可交易標的" />
-              )}
-            </div>
-            <div className={`${show('groups')} min-w-0 flex-col gap-4`}>
-              {intel ? (
-                <ErrorBoundary name="可交易族群">
-                  <Groups intel={intel} watch={watch} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} />
-                </ErrorBoundary>
-              ) : (
-                <NoMarketData title="可交易族群" />
-              )}
-            </div>
-            <div className={`${show('more')} min-w-0 flex-col gap-4`}>
-              <div className="grid min-w-0 items-start gap-4 xl:grid-cols-5">
-                <div className="min-w-0 xl:col-span-2">
-                  <ErrorBoundary name="輪轉摘要">
-                    <Insights insights={analysis.insights} groups={analysis.groups} onSelect={openPanel} />
-                  </ErrorBoundary>
-                </div>
-                <div className="min-w-0 xl:col-span-3">
-                  <ErrorBoundary name="RRG">
-                    <RRGChart groups={analysis.groups} onSelect={openPanel} />
-                  </ErrorBoundary>
-                </div>
-              </div>
-              <ErrorBoundary name="排行">
-                <RankingTable groups={analysis.groups} onSelect={openPanel} />
-              </ErrorBoundary>
-              <ErrorBoundary name="熱力圖">
-                <Heatmap stocks={snapshot.stocks} groups={analysis.groups} intel={intel} onSelect={openPanel} onOpenStock={openPanel} watchSet={watch.set} />
-              </ErrorBoundary>
-            </div>
-          </div>
-
-          {/* Right column: news or watchlist at full height; sticky on desktop. */}
-          <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-24 lg:col-span-4 lg:h-[calc(100vh-7.5rem)] lg:self-start xl:col-span-3">
-            <div className="hidden lg:flex">
-              <Seg label="右側欄" value={side} onChange={goTab} options={[['news', '新聞時事'], ['watch', `自選股 ${watch.list.length}`]]} className="w-full" />
-            </div>
-            <div className={`${show('watch')} min-h-0 flex-1 flex-col`}>
-              <ErrorBoundary name="自選股">
-                <Watchlist
-                  watch={watch}
-                  snapshot={snapshot}
-                  news={news}
-                  intel={intel}
-                  onOpenStock={openPanel}
-                  onSelect={openPanel}
-                  onShowNews={showWatchNews}
-                  onToast={notify}
-                  className="min-h-0 lg:h-full"
-                />
-              </ErrorBoundary>
-            </div>
-            <div className={`${show('news')} min-h-0 flex-1 flex-col`}>
-              <ErrorBoundary name="新聞">
+        )}
+        <main id="main" tabIndex={-1} className="mx-auto max-w-[1312px] px-4 pb-28 outline-none md:px-7 md:pb-12 nav:px-10">
+          {analysis.error ? (
+            <p className="card mt-8 p-6 text-bad">資料計算失敗：{analysis.error}</p>
+          ) : (
+            <ErrorBoundary key={tab} name={NAMES[tab]}>
+              {tab === 'today' && <Today {...{ intel, analysis, news, watch, updated }} onOpenStock={openPanel} onTab={goTab} onSearch={() => setDialog('search')} />}
+              {tab === 'cands' && (intel ? <Candidates {...{ intel, watch, group }} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onShowRules={() => goTab('rules')} onToast={notify} /> : <NoMarketData title={NAMES.cands} />)}
+              {tab === 'groups' && (intel ? <Groups {...{ intel, watch }} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} /> : <NoMarketData title={NAMES.groups} />)}
+              {tab === 'rules' && <Rules intel={intel} />}
+              {tab === 'news' && (
                 <NewsFeed
-                  news={news}
-                  intel={intel}
+                  {...{ news, intel }}
                   sector={newsSector}
                   onSectorChange={setNewsSector}
                   scope={newsScope}
@@ -217,41 +143,43 @@ function Dashboard() {
                   updated={snapshot.asOf}
                   onOpenStock={openPanel}
                   isMock={snapshot.sources.news === 'mock'}
-                  className="h-[calc(100dvh-11rem)] lg:h-full"
                 />
-              </ErrorBoundary>
-            </div>
-          </div>
+              )}
+              {tab === 'watch' && <Watchlist {...{ watch, snapshot, news, intel }} onOpenStock={openPanel} onSelect={openPanel} onShowNews={showWatchNews} onToast={notify} />}
+              {tab === 'more' && (
+                <>
+                  <PageHead title={NAMES.more} sub="資金在哪些板塊之間移動。這裡是背景參考，不是買賣條件。" />
+                  <Facts className="mb-7" items={analysis.indices.map((i) => [i.name, <Pct key={i.ticker} value={i.chg} />])} />
+                  <div className="grid min-w-0 gap-9">
+                    <div className="grid min-w-0 items-start gap-x-6 gap-y-9 lg:grid-cols-5">
+                      <div className="min-w-0 lg:col-span-3"><ErrorBoundary name="相對輪動圖"><RRGChart groups={analysis.groups} onSelect={openPanel} /></ErrorBoundary></div>
+                      <div className="min-w-0 lg:col-span-2"><ErrorBoundary name="輪轉摘要"><Insights insights={analysis.insights} groups={analysis.groups} onSelect={openPanel} /></ErrorBoundary></div>
+                    </div>
+                    <ErrorBoundary name="排行"><RankingTable groups={analysis.groups} onSelect={openPanel} /></ErrorBoundary>
+                    <ErrorBoundary name="熱力圖"><Heatmap stocks={snapshot.stocks} groups={analysis.groups} intel={intel} onSelect={openPanel} onOpenStock={openPanel} watchSet={watch.set} /></ErrorBoundary>
+                  </div>
+                </>
+              )}
+            </ErrorBoundary>
+          )}
         </main>
-      )}
+      </div>
 
-      <nav aria-label="主要分頁" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-ink-950 pb-[env(safe-area-inset-bottom)] lg:hidden">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            aria-current={tab === t.key ? 'page' : undefined}
-            onClick={() => goTab(t.key)}
-            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs ${tab === t.key ? 'text-accent' : 'text-muted'}`}
-          >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={t.icon} />
-            </svg>
-            {t.label}
-          </button>
-        ))}
-      </nav>
+      <PhoneBar tab={tab} onTab={goTab} onMore={() => setDialog('menu')} />
 
       {/* Always in the page, so screen readers announce new messages. */}
-      <div role="status" className="pointer-events-none fixed inset-x-3 bottom-20 z-50 mx-auto max-w-md lg:bottom-6">
+      <div role="status" className="pointer-events-none fixed inset-x-4 bottom-20 z-50 mx-auto max-w-md md:bottom-6">
         {toast && (
-          <div className="pointer-events-auto flex items-center gap-3 rounded-lg border border-line-strong bg-ink-800 px-4 py-2.5 text-sm text-fg">
-            <span className="min-w-0 flex-1">{toast.text}</span>
-            {toast.undo && <button onClick={() => { toast.undo(); setToast(null); }} className="min-h-9 shrink-0 px-2 font-medium text-accent hover:underline">復原</button>}
+          <div className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-2xl bg-ink py-2 pl-5 pr-2 text-sm text-white">
+            <span className="min-w-0 flex-1 py-1">{toast.text}</span>
+            {toast.undo && <button onClick={() => { toast.undo(); setToast(null); }} className="min-h-9 shrink-0 rounded-full bg-white/15 px-4 font-medium hover:bg-white/25">復原</button>}
           </div>
         )}
       </div>
 
-      {showSource && <SourcePanel snapshot={snapshot} intel={intel} onClose={() => setShowSource(false)} />}
+      {dialog === 'source' && <SourcePanel snapshot={snapshot} intel={intel} onClose={() => setDialog(null)} />}
+      {dialog === 'menu' && <MoreSheet tab={tab} onTab={goTab} updated={updated} onOpenSource={() => setDialog('source')} onClose={() => setDialog(null)} />}
+      {dialog === 'search' && <SearchDialog intel={intel} onOpen={(sym) => { setDialog(null); openPanel(sym); }} onClose={() => setDialog(null)} />}
       {!openGroup && intel?.stocks[open] && <StockDrawer sym={open} intel={intel} news={news} watch={watch} onClose={closePanel} />}
       {openGroup && (
         <SectorDrawer
@@ -271,8 +199,9 @@ function Dashboard() {
 /** Never replaced by mock data: an invented candidate could be taken for a real one (D-024). */
 function NoMarketData({ title }) {
   return (
-    <Panel title={title}>
-      <p className="py-8 text-center text-muted">目前沒有全市場資料，所以列不出標的。下次自動更新成功後會恢復。</p>
-    </Panel>
+    <>
+      <PageHead title={title} />
+      <p className="card px-6 py-10 text-center text-mute">目前沒有全市場資料，所以列不出標的。下次自動更新成功後會恢復。</p>
+    </>
   );
 }

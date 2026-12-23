@@ -1,8 +1,9 @@
 // Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
-import { candidate, judge, marketGate, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
+import { RULE, candidate, judge, marketGate, gateHistory, stopFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
 import { candidates, checklist, gapOf, groupRows, isIntraday, mergeNews, standing, tradingViewUrl } from '../src/lib/intel.js';
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
-import { fmtPct, chgColor, chgInk } from '../src/lib/format.js';
+import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
+import { fillGaps } from './lib.mjs';
 
 let failures = 0;
 const assert = (cond, msg) => {
@@ -19,7 +20,19 @@ assert(near(smaLast([1, 2, 3, 4], 2), 3.5) && smaLast([1], 2) === null, 'moving 
 assert(near(returnOver(line(200, 100, 1), 126), 299 / 173 - 1), '126-day return counts 126 bars back');
 assert(returnOver(line(126, 100, 1), 126) === null, 'too little history gives no return');
 
+// --- a day Yahoo left empty (QA-6 T-01)
+const day = (date, raw) => ({ date, raw, close: raw, high: raw + 1, low: raw - 1, volume: 10 });
+const holed = [day('2026-12-18', 806), day('2026-12-21', 800), day('2026-12-23', 763)];
+const hourly = [day('2026-12-22', 760), { ...day('2026-12-22', 774), high: 777 }, day('2026-12-23', 763)];
+const fixed = fillGaps(holed, ['2026-12-22'], hourly, 773.915);
+assert(fixed.map((b) => b.date).join() === '2026-12-18,2026-12-21,2026-12-22,2026-12-23', 'the empty day goes back in order');
+assert(fixed[2].raw === 773.915 && fixed[2].high === 777 && fixed[2].low === 759 && fixed[2].volume === 20, 'official close, range and volume of the filled day');
+assert(fillGaps(holed, ['2026-12-22'], hourly, undefined)[2].raw === 774, 'without an official close the last hour is used');
+assert(fillGaps([day('2026-12-18', 806), day('2026-12-22', 774), day('2026-12-23', 763)], ['2026-12-21'], [day('2026-12-21', 801)], 774)[1].raw === 801, 'the official close only belongs to the session before the newest');
+assert(fillGaps(holed, ['2026-12-22'], [], 773.915).length === 3, 'no hourly data, no invented day');
+
 // --- the rule
+assert(RULE.trail === 0.25 && near(stopFrom(200), 150), 'the stop sits 25% under the highest price');
 const flat = line(250, 100, 0);
 const spyR = 0.01;
 const up = line(250, 100, 0.4); // rising every day: at a record, above its average, stronger than SPY
@@ -75,12 +88,16 @@ assert(tradingViewUrl('UP', intel.stocks.UP).endsWith('NYSE%3AUP'), 'TradingView
 assert(isIntraday('2026-12-22T20:59:00Z', '2026-12-22') && !isIntraday('2026-12-22T21:01:00Z', '2026-12-22'), 'the 16:00 New York close, winter time');
 assert(isIntraday('2026-07-01T19:59:00Z', '2026-07-01') && !isIntraday('2026-07-01T20:01:00Z', '2026-07-01'), 'the 16:00 New York close, summer time');
 
+assert(isIntraday('2026-12-24T17:59:00Z', '2026-12-24') && !isIntraday('2026-12-24T18:01:00Z', '2026-12-24'), 'the 13:00 close on a short day');
+assert(marketStatus(new Date('2026-12-24T17:00:00Z')).key === 'open' && marketStatus(new Date('2026-12-24T18:30:00Z')).key === 'post', 'market status on a short day');
+assert(marketStatus(new Date('2026-12-25T16:00:00Z')).key === 'closed' && marketStatus(new Date('2026-12-28T16:00:00Z')).key === 'open', 'Christmas is a holiday');
+
 // --- numbers and heatmap legibility
 assert(fmtPct(-0.00004) === '0.00%' && fmtPct(0.0123, 1) === '+1.2%' && fmtPct(-0.02, 0) === '-2%', 'no "-0.00%"');
 const lum = (c) => c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
 for (const x of line(121, -0.06, 0.001)) {
   const bg = lum(chgColor(x).match(/\d+/g).map(Number));
-  const ink = chgInk(x) === '#fff' ? 1 : lum([7, 9, 13]);
+  const ink = chgInk(x) === '#fff' ? 1 : lum([10, 10, 10]);
   const contrast = (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
   assert(contrast > 4.3, `heatmap text at ${x} has contrast ${contrast.toFixed(2)}`);
 }

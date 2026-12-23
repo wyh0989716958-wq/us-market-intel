@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { STATES, candidates, fmtDay, tvSymbol } from '../lib/intel.js';
+import { STATES, candidates, fmtDay, fmtGap, tvSymbol } from '../lib/intel.js';
 import { fmtNum } from '../lib/format.js';
-import { Chip, Panel, Pct, Tag, WatchButton } from './ui.jsx';
+import { btn, Check, PageHead, Pct, Status, Tabs, Tag, WatchButton } from './ui.jsx';
 import Icon from './Icon.jsx';
 
 const TOP_GROUPS = 6;
@@ -12,8 +12,8 @@ const SORTS = {
   vol: { cmp: (a, b) => b.s.vol - a.s.vol, dir: 'descending' },
 };
 
-/** V5 home: every US stock that fits the trading rule, at a record or within 5% of one (D-028, D-029). */
-export default function Candidates({ intel, watch, group, onGroupChange, onOpenStock, onShowGroups, onToast }) {
+/** Every US stock that fits the trading rule, at a record or within 5% of one (D-028, D-029). */
+export default function Candidates({ intel, watch, group, onGroupChange, onOpenStock, onShowGroups, onShowRules, onToast }) {
   const [good, setGood] = useState(false);
   const [calm, setCalm] = useState(false);
   const [sort, setSort] = useState('gap');
@@ -43,64 +43,56 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
   };
 
   return (
-    <Panel
-      title="可交易標的"
-      sub={`${list.length} 檔，${intel.live ? '盤中' : '收盤'}資料 ${fmtDay(intel.date)}`}
-      actions={
-        <>
-          <Chip on={good} onClick={() => setGood((v) => !v)}>只看好公司</Chip>
-          <Chip on={calm} onClick={() => setCalm((v) => !v)}>含低波動</Chip>
-          <button onClick={download} disabled={!list.length} title="下載成 TradingView 可以匯入的 .txt 檔" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-sm text-muted hover:border-line-strong hover:text-white disabled:opacity-50">
-            <Icon name="download" /> 下載清單
-          </button>
-        </>
-      }
-    >
-      <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 py-0.5">
-        <Chip on={!group} onClick={() => onGroupChange(null)}>全部族群</Chip>
-        {groups.top.map(([k, n], i) => (
-          <Chip key={k} on={group === k} className={i > 2 && i < TOP_GROUPS ? 'lg:hidden xl:inline-block' : ''} onClick={() => onGroupChange(group === k ? null : k)}>
-            {intel.industries[k].name} <span className="num text-muted">{n}</span>
-          </Chip>
-        ))}
-        {groups.more && (
-          <button onClick={onShowGroups} className="flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 text-sm text-accent hover:underline">
-            全部 {groups.count} 個族群 <Icon name="arrow" />
-          </button>
-        )}
+    <>
+      <PageHead title="可交易標的" sub={`${list.length} 檔，${intel.live ? '盤中' : '收盤'}資料 ${fmtDay(intel.date)}。${intel.market.up ? '大盤條件成立，可以找買點。' : '大盤偏弱，先當觀察名單，不買。'}`}>
+        <button onClick={download} disabled={!list.length} title="下載成 TradingView 可以匯入的 .txt 檔" className={btn('primary')}>
+          <Icon name="download" /> 下載清單
+        </button>
+      </PageHead>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="-ml-0.5 flex min-w-0 max-w-full items-center">
+          <Tabs label="族群" value={group ?? ''} onChange={(v) => onGroupChange(v || null)} options={[['', '全部族群'], ...groups.top.map(([k, n]) => [k, `${intel.industries[k].name} ${n}`])]} className="min-w-0" />
+          {groups.more && <button onClick={onShowGroups} className={`${btn('quiet', true)} max-lg:hidden`}>全部 {groups.count} 個</button>}
+        </div>
+        <div className="flex gap-1">
+          <Check on={good} onChange={setGood}>只看好公司</Check>
+          <Check on={calm} onChange={setCalm}>含低波動</Check>
+        </div>
       </div>
 
-      {good && <p className="mb-2 text-sm text-muted">好公司：營收年增 10% 以上、近四季有賺錢，其他財務檢查最多一項不合格。</p>}
-      {calm && <p className="mb-2 text-sm text-muted">低波動：每天平均波動不到 2.5%。回測中，只收波動夠大的股票報酬比較高，所以平常不列。</p>}
+      {good && <p className="mb-2 text-sm text-mute">好公司：營收年增 10% 以上、近四季有賺錢，其他財務檢查最多一項不合格。</p>}
+      {calm && <p className="mb-2 text-sm text-mute">低波動：每天平均波動不到 2.5%。回測中，只收波動夠大的股票報酬比較高，所以平常不列。</p>}
 
       {list.length === 0 ? (
-        <p className="py-8 text-center text-muted">
+        <p className="card px-6 py-10 text-center text-mute">
           {pool.length ? '這個族群目前沒有符合條件的標的。' : good ? '目前沒有好公司同時符合策略條件，可以關掉「只看好公司」。' : '今天沒有股票符合策略條件。'}
         </p>
       ) : (
+        <div className="card pb-2">
         <table className="w-full border-collapse">
           <thead>
-            <tr className="border-b border-line-strong text-left text-sm text-muted">
-              <th scope="col" className="py-2 pr-2 font-normal">標的</th>
-              <th scope="col" className="hidden px-2 py-2 font-normal md:table-cell lg:max-[1120px]:hidden">族群</th>
+            <tr className="border-b border-hair text-left text-sm text-mute">
+              <th scope="col" className="py-2 pl-4 pr-2 font-normal md:pl-5">標的</th>
+              <th scope="col" className="hidden px-2 py-2 font-normal lg:table-cell">族群</th>
               <th scope="col" className="px-2 py-2 text-right font-normal">現價</th>
               <th scope="col" className="hidden px-2 py-2 text-right font-normal sm:table-cell">要站上</th>
               <SortHead id="gap" sort={sort} onSort={setSort}>還差</SortHead>
               <SortHead id="r126" sort={sort} onSort={setSort} className="hidden sm:table-cell">半年漲幅</SortHead>
-              <SortHead id="vol" sort={sort} onSort={setSort} className="hidden xl:table-cell">日波動</SortHead>
-              <th scope="col" className="w-10 py-2"><span className="sr-only">自選</span></th>
+              <SortHead id="vol" sort={sort} onSort={setSort} className="hidden nav:table-cell">日波動</SortHead>
+              <th scope="col" className="w-12 py-2"><span className="sr-only">自選</span></th>
             </tr>
           </thead>
           <Section key={`at-${group}`} title="已站上歷史新高" note={intel.live ? '盤中站上，要等 1 小時收盤確認' : null} rows={at} {...{ intel, watch, onOpenStock }} />
           <Section key={`near-${group}`} title="快到新高" note="離歷史最高收盤 5% 以內" rows={near} {...{ intel, watch, onOpenStock }} />
         </table>
+        </div>
       )}
 
-      <div className="mt-3 max-w-[75ch] space-y-1 text-sm leading-relaxed text-muted">
-        <p>名單條件和 TradingView 腳本相同：高於 200 日均線、半年漲得比 SPY 多、接近或站上歷史最高收盤。買進要等 1 小時收盤站上，停損看腳本。</p>
+      <div className="mt-4 max-w-[70ch] space-y-1 text-sm text-mute">
+        <p>名單條件和 TradingView 腳本相同：高於 200 日均線、半年漲得比 SPY 多、接近或站上歷史最高收盤。買進要等 1 小時收盤站上，停損看<button onClick={onShowRules} className="font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">買賣規則</button>。</p>
         <p>過去二十年，離新高 5% 以內的這類股票，六到八成在 20 個交易日內創了新高，但創新高不代表會賺錢。這是條件篩選，不是買賣建議。</p>
       </div>
-    </Panel>
+    </>
   );
 }
 
@@ -108,7 +100,7 @@ function SortHead({ id, sort, onSort, className = '', children }) {
   const on = sort === id;
   return (
     <th scope="col" aria-sort={on ? SORTS[id].dir : 'none'} className={`py-1 text-right font-normal ${className}`}>
-      <button onClick={() => onSort(id)} className={`inline-flex min-h-9 items-center gap-0.5 whitespace-nowrap rounded px-2 ${on ? 'text-white' : 'hover:text-fg'}`}>
+      <button onClick={() => onSort(id)} className={`inline-flex min-h-9 items-center gap-0.5 whitespace-nowrap rounded-full px-2 ${on ? 'text-ink' : 'hover:text-ink'}`}>
         {children}
         <Icon name="chevron" className={`h-4 w-4 ${on ? '' : 'opacity-40'} ${on && SORTS[id].dir === 'ascending' ? 'rotate-180' : ''}`} />
       </button>
@@ -123,50 +115,50 @@ function Section({ title, note, rows, intel, watch, onOpenStock }) {
   return (
     <tbody>
       <tr>
-        <th scope="rowgroup" colSpan={8} className="pb-1.5 pt-4 text-left font-semibold text-white">
-          {title} <span className="num font-normal text-muted">{rows.length}</span>
-          {note && <span className="ml-2 text-sm font-normal text-muted">{note}</span>}
+        <th scope="rowgroup" colSpan={8} className="px-4 pb-2 pt-5 text-left font-medium md:px-5">
+          {title} <span className="num font-normal text-mute">{rows.length}</span>
+          {note && <span className="ml-2 text-sm font-normal text-mute">{note}</span>}
         </th>
       </tr>
       {shown.map((c) => {
         const ind = intel.industries[c.ind];
         return (
-          <tr key={c.sym} onClick={() => onOpenStock(c.sym)} className="cursor-pointer border-t border-line/70 align-middle hover:bg-ink-850">
-            <td className="w-[46%] max-w-0 py-2 pr-2 sm:w-[34%]">
+          <tr key={c.sym} onClick={() => onOpenStock(c.sym)} className="cursor-pointer border-t border-hair align-middle transition-colors hover:bg-sec">
+            <td className="w-[46%] max-w-0 py-2.5 pl-4 pr-2 sm:w-[34%] md:pl-5">
               <span className="sm:flex sm:items-baseline sm:gap-2">
-                <button onClick={(e) => { e.stopPropagation(); onOpenStock(c.sym); }} className="font-semibold text-white">{c.sym}</button>
-                <span className="block truncate text-sm text-muted">{c.name}</span>
+                <button onClick={(e) => { e.stopPropagation(); onOpenStock(c.sym); }} className="font-medium">{c.sym}</button>
+                <span className="block truncate text-sm text-mute">{c.name}</span>
               </span>
               <span className="mt-0.5 flex flex-wrap items-center gap-1 empty:hidden">
-                {c.s.isNew && <Tag color="#22c55e">剛站上</Tag>}
-                {c.er && <Tag color="#fbbf24">{fmtDay(c.er.d)} 財報</Tag>}
-                {c.q.good && <Tag color="#c9d1d9">好公司</Tag>}
-                <span className="truncate text-xs text-muted md:hidden lg:max-[1120px]:inline">{ind?.name}</span>
+                {c.s.isNew && <Tag color="#1a9e4b">剛站上</Tag>}
+                {c.er && <Tag color="#c98a00">{fmtDay(c.er.d)} 財報</Tag>}
+                {c.q.good && <Tag>好公司</Tag>}
+                <span className="truncate text-xs text-mute lg:hidden">{ind?.name}</span>
               </span>
             </td>
-            <td className="hidden px-2 py-2 text-sm md:table-cell lg:max-[1120px]:hidden">
-              <span className="block text-fg">{ind?.name ?? '未分類'}</span>
-              {ind && <span className="block text-xs" style={{ color: STATES[ind.state].color }}>{STATES[ind.state].label}</span>}
+            <td className="hidden px-2 py-2.5 text-sm lg:table-cell">
+              <span className="block">{ind?.name ?? '未分類'}</span>
+              {ind && <Status color={STATES[ind.state].color} className="text-xs text-mute">{STATES[ind.state].label}</Status>}
             </td>
-            <td className="num px-2 py-2 text-right text-fg">
+            <td className="num px-2 py-2.5 text-right">
               {fmtNum(c.price)}
-              <Pct value={c.r1} digits={1} className="block text-xs" />
+              <Pct value={c.r1} digits={1} className="block text-sm" />
             </td>
-            <td className="num hidden px-2 py-2 text-right text-fg sm:table-cell">{fmtNum(c.s.rec)}</td>
-            <td className="num whitespace-nowrap px-2 py-2 text-right">
-              {c.gap === 0 ? <span className="font-sans text-sm text-emerald-400">已站上</span> : <span className="text-white">{(c.gap * 100).toFixed(1)}%</span>}
-              <span className="block text-xs text-muted sm:hidden">{fmtNum(c.s.rec)}</span>
+            <td className="num hidden px-2 py-2.5 text-right sm:table-cell">{fmtNum(c.s.rec)}</td>
+            <td className="num whitespace-nowrap px-2 py-2.5 text-right">
+              {c.gap === 0 ? <Status color="#1a9e4b" className="text-sm">已站上</Status> : <span className="font-medium">{fmtGap(c.gap)}</span>}
+              <span className="block text-sm text-mute sm:hidden">{fmtNum(c.s.rec)}</span>
             </td>
-            <td className="hidden px-2 py-2 text-right sm:table-cell"><Pct value={c.s.r126} digits={0} /></td>
-            <td className="num hidden px-2 py-2 text-right text-fg xl:table-cell">{(c.s.vol * 100).toFixed(1)}%</td>
-            <td className="py-2 text-right"><WatchButton sym={c.sym} watch={watch} /></td>
+            <td className="hidden px-2 py-2.5 text-right sm:table-cell"><Pct value={c.s.r126} digits={0} /></td>
+            <td className="num hidden px-2 py-2.5 text-right nav:table-cell">{(c.s.vol * 100).toFixed(1)}%</td>
+            <td className="py-2 pr-1 text-right md:pr-2"><WatchButton sym={c.sym} watch={watch} /></td>
           </tr>
         );
       })}
       {rows.length > PAGE && (
         <tr>
-          <td colSpan={8} className="pt-2">
-            <button onClick={() => setAll((v) => !v)} className="min-h-10 w-full rounded-lg border border-line text-sm text-muted hover:border-line-strong hover:text-white">
+          <td colSpan={8} className="border-t border-hair px-4 py-3 md:px-5">
+            <button onClick={() => setAll((v) => !v)} className={btn('onCard', true)}>
               {all ? '收合' : `顯示全部 ${rows.length} 檔`}
             </button>
           </td>
