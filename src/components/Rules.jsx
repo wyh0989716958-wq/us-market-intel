@@ -47,6 +47,7 @@ export default function Rules({ intel }) {
               <li className="py-3">停損：價位只會往上移，不會往下。<span className="block text-sm text-mute">股價創新高，停損價就跟著上移；股價下跌，停損價不動。</span></li>
               <li className="py-3">盤中碰到停損價就賣，不等收盤。<span className="block text-sm text-mute">遇到跳空，成交價可能比停損價低。</span></li>
               <li className="py-3">轉弱提醒：收盤跌破 50 日均線，而且 20 日資金流出。<span className="block text-sm text-mute">只提醒，不直接賣。測試中，一轉弱就賣，每年報酬從 10.2% 降到 5.3%。</span></li>
+              <li className="py-3">換股提醒：半年漲幅輸給大盤，而且收盤低於 200 日均線。<span className="block text-sm text-mute">只提醒，不直接賣。測試中，一出現就換，每年報酬差不多（9.5% 對 9.4%），最大回落稍大（37% 對 36%）。</span></li>
               <li className="py-3">賣掉後，要收盤再創歷史新高才能買回。</li>
             </ul>
           </section>

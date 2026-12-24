@@ -43,13 +43,19 @@ export const returnOver = (c, n) => (c.length > n ? c[c.length - 1] / c[c.length
 export function judge(c, price, spyR126, oldRecord = 0) {
   const last = c[c.length - 1];
   const record = Math.max(oldRecord, max(c));
-  const m200 = smaLast(c, 200);
+  const [m20, m50, m200] = [20, 50, 200].map((n) => smaLast(c, n));
   const r126 = returnOver(c, 126);
   const above = m200 != null && last > m200;
   const strong = r126 != null && spyR126 != null && r126 > spyR126;
   const status = !above || !strong ? 0 : price >= record ? 2 : price >= record * (1 - RULE.near) ? 1 : 0;
-  return { status, record, m200, r126, above, strong };
+  return { status, record, m20, m50, m200, r126, above, strong };
 }
+
+/**
+ * "Think about switching" (D-052): weaker than SPY over half a year and closed below the 200-day average.
+ * A reminder only: selling on it did not beat the rule in tests. s: judge() result or the `s` block of market.json.
+ */
+export const shouldSwitch = (s) => s.m200 != null && s.r126 != null && !s.above && !s.strong;
 
 /** Today's verdict plus whether the stock was already at a record one completed day earlier. */
 export function candidate({ closes, price, live, spyCloses, oldRecord = 0 }) {

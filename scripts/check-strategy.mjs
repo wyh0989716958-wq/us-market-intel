@@ -1,5 +1,5 @@
 // Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
-import { RULE, candidate, judge, marketGate, gateHistory, stopFrom, halfFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
+import { RULE, candidate, judge, marketGate, gateHistory, shouldSwitch, stopFrom, halfFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
 import { candidates, checklist, gapOf, groupNews, groupRows, inPhase, isInflow, isIntraday, mergeNews, moneyStory, phaseKey, standing, tradingViewUrl } from '../src/lib/intel.js';
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
 import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
@@ -43,6 +43,12 @@ assert(judge(up, up.at(-1), spyR, 205).status === 1, 'just below an older record
 assert(judge(up, up.at(-1), 5).status === 0, 'weaker than SPY is never a candidate');
 assert(judge(line(250, 200, -0.2), 150, -0.9).status === 0, 'below the 200-day average is never a candidate');
 assert(judge(line(150, 100, 0.4), 160, spyR).status === 0, 'no 200-day average, no candidate');
+// D-052: the switch reminder needs both, and enough history to know
+const fall = line(250, 200, -0.2);
+assert(shouldSwitch(judge(fall, fall.at(-1), 0)), 'weaker than SPY and under the 200-day average: switch reminder');
+assert(!shouldSwitch(judge(fall, fall.at(-1), -0.9)) && !shouldSwitch(judge(up, up.at(-1), 5)) && !shouldSwitch(judge(up, up.at(-1), spyR)), 'one of the two is not enough');
+assert(!shouldSwitch(judge(line(150, 200, -0.2), 170, 0)), 'no 200-day average, no reminder');
+assert(near(judge(up, up.at(-1), spyR).m20, smaLast(up, 20)) && near(judge(up, up.at(-1), spyR).m50, smaLast(up, 50)), '20- and 50-day averages');
 const edge = [...line(249, 100, 0.4), 189.05]; // record 199.2, last close 5.1% below
 assert(judge(edge, 189.05, spyR).status === 0 && judge(edge, 189.3, spyR).status === 1, 'the 5% border');
 // The averages use the last completed day; an unfinished session only moves the price.

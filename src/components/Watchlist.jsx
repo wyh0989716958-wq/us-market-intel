@@ -3,6 +3,7 @@ import { PERIODS, periodReturn } from '../quant/indicators.js';
 import { fmtNum } from '../lib/format.js';
 import { WATCHABLE, watchableBySym, newsMatchesWatchlist } from '../lib/watchlist.js';
 import { fmtDay, nameOf, phaseInfo, standing } from '../lib/intel.js';
+import { shouldSwitch } from '../quant/strategy.js';
 import { btn, PageHead, Pct, Status } from './ui.jsx';
 import Icon from './Icon.jsx';
 import Logo from './Logo.jsx';
@@ -91,7 +92,7 @@ export default function Watchlist({ watch, snapshot, news, intel, onOpenStock, o
                       <span className="truncate text-sm text-mute">{r.name}</span>
                     </span>
                     <span className="flex flex-wrap gap-x-4 text-sm text-mute">
-                      {s && <Status color={s.color}>{s.text}</Status>}
+                      {s && (r.x.s.usable && shouldSwitch(r.x.s) ? <Status color="#c98a00">考慮換股：輸大盤，也低於 200 日均線</Status> : <Status color={s.color}>{s.text}</Status>)}
                       {r.x?.er && <Status color="#c98a00">{fmtDay(r.x.er.d)} 財報</Status>}
                       {r.industry && <Status color={phaseInfo(r.industry).color}>{r.industry.name}資金{phaseInfo(r.industry).label}</Status>}
                     </span>

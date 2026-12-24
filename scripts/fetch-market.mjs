@@ -205,8 +205,8 @@ async function main() {
   const now = new Date().toISOString();
   const live = isIntraday(now, date);
 
-  // `sectors` came with V7: without it the prices have to be read once more.
-  if (prev?.sectors && !live && !prev.live && prev.date === date) {
+  // `sectors` came with V7 and the 20- and 50-day averages with V7.3: without them the prices have to be read once more.
+  if (prev?.sectors && Object.values(prev.stocks).some((x) => x.s.m50) && !live && !prev.live && prev.date === date) {
     log(`market shut and ${date} already covered: refreshing news only`);
     const cands = Object.keys(prev.stocks).filter((k) => prev.stocks[k].s.st);
     const top = Object.keys(prev.stocks).sort((a, b) => prev.stocks[b].dv - prev.stocks[a].dv).slice(0, NEWS_TOP);
@@ -325,8 +325,8 @@ async function main() {
       name, ...(zh[sym] ? { zh: zh[sym] } : {}), ...(ex ? { ex } : {}), ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: cap == null ? null : Math.round(cap / 1e6), price: m.price,
       r1: r4(m.r1), r5: r4(m.r5), r21: r4(m.r21), r63: r4(m.r63), atr: r4(m.atr), dv: Math.round(m.dv / 1e6),
       q: { asOf: q.asOf, growth: r4(q.growth), margin: r4(q.margin), checks: q.checks, passed: q.passed, known: q.known, good: q.good },
-      // The rule: status, record close (all-time if exact, else 1 year), 200-day average, half-year return, conditions 2 and 3.
-      s: { st: rule.status, ...(rule.isNew ? { isNew: true } : {}), rec: r4(rule.record), exact: Boolean(exact), m200: r4(rule.m200), r126: r4(rule.r126), above: rule.above, strong: rule.strong, vol: r4(vol), usable },
+      // The rule: status, record close (all-time if exact, else 1 year), 20-, 50- and 200-day averages, half-year return, conditions 2 and 3.
+      s: { st: rule.status, ...(rule.isNew ? { isNew: true } : {}), rec: r4(rule.record), exact: Boolean(exact), m20: r4(rule.m20), m50: r4(rule.m50), m200: r4(rule.m200), r126: r4(rule.r126), above: rule.above, strong: rule.strong, vol: r4(vol), usable },
       ...(earnings[sym] ? { er: earnings[sym] } : {}),
     };
   }
