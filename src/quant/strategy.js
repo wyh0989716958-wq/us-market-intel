@@ -35,10 +35,13 @@ export function smaLast(c, n) {
 
 export const returnOver = (c, n) => (c.length > n ? c[c.length - 1] / c[c.length - 1 - n] - 1 : null);
 
+/** 2 = at a record, 1 = within 5% of it, 0 = not a candidate. */
+export const statusOf = ({ above, strong }, price, record) =>
+  (!above || !strong ? 0 : price >= record ? 2 : price >= record * (1 - RULE.near) ? 1 : 0);
+
 /**
  * c: closes of completed days, oldest first. price: latest price (the last close when the market is shut).
  * oldRecord: highest close before the window that c covers, if known.
- * status: 2 = at a record, 1 = within 5% of it, 0 = not a candidate.
  */
 export function judge(c, price, spyR126, oldRecord = 0) {
   const last = c[c.length - 1];
@@ -47,8 +50,7 @@ export function judge(c, price, spyR126, oldRecord = 0) {
   const r126 = returnOver(c, 126);
   const above = m200 != null && last > m200;
   const strong = r126 != null && spyR126 != null && r126 > spyR126;
-  const status = !above || !strong ? 0 : price >= record ? 2 : price >= record * (1 - RULE.near) ? 1 : 0;
-  return { status, record, m20, m50, m200, r126, above, strong };
+  return { status: statusOf({ above, strong }, price, record), record, m20, m50, m200, r126, above, strong };
 }
 
 /**
@@ -63,7 +65,8 @@ export function candidate({ closes, price, live, spyCloses, oldRecord = 0 }) {
   const c0 = live ? closes : closes.slice(0, -1);
   const s0 = live ? spyCloses : spyCloses.slice(0, -1);
   const before = c0.length ? judge(c0, c0[c0.length - 1], returnOver(s0, 126), oldRecord) : now;
-  return { ...now, isNew: now.status === 2 && before.status !== 2 };
+  const was = before.status === 2;
+  return { ...now, was, isNew: now.status === 2 && !was };
 }
 
 /** Condition 4, and since when it has been that way. dates and closes cover completed days only. */

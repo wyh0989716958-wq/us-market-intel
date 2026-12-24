@@ -8,16 +8,18 @@
 // Fundamentals:  Yahoo quarterly statements, once a day.   Earnings dates: Nasdaq calendar, next two weeks.
 // News:          Yahoo per-symbol RSS for the most traded names + every candidate.
 //
-// Runs hourly in CI. An existing market.json is reused where it saves requests: statements for 20 hours, and
-// everything except news when the market is shut and nothing can have changed. `--full` ignores it.
+// CI calls it every 5 minutes while the market is open. It does the full job once an hour and only refreshes prices in
+// between (quick.mjs). An existing market.json is also reused for statements (20 hours), and for everything except news
+// when the market is shut and nothing can have changed. `--full` ignores it; a push never takes the short way.
 // `--save-map` also writes newly found industries back to industry-map.json.
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { get, mapLimit, yahooBars, yahooChart, ySym, parseRss, logger } from './lib.mjs';
+import { get, mapLimit, yahooBars, yahooChart, yahooQuotes, ySym, parseRss, logger } from './lib.mjs';
+import { refreshMode, withQuotes } from './quick.mjs';
 import { INDUSTRY_ZH } from './industry-zh.mjs';
 import { classify, isNews } from '../src/services/newsClassify.js';
 import { alignTo, blockEnds, stockMetrics, industryRadar, qualityChecks, MIN_MEMBERS } from '../src/quant/radar.js';
-import { RULE, candidate, marketGate, gateHistory, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
+import { RULE, candidate, statusOf, marketGate, gateHistory, returnOver, atrShare, medianTurnover, hasBreak } from '../src/quant/strategy.js';
 import { isIntraday } from '../src/lib/intel.js';
 
 const OUT = new URL('../public/data/market.json', import.meta.url);
@@ -194,15 +196,48 @@ async function fetchEarnings(today) {
   return out;
 }
 
+/** Prices and candidate status only. Returns false when too many quotes are missing, so the full job runs instead. */
+async function quick(prev, now, secs) {
+  const { data, updated, check } = withQuotes(prev, await yahooQuotes([...new Set(['SPY', ...Object.keys(prev.stocks)])]), now);
+  const total = Object.keys(prev.stocks).length;
+  if (updated < total * 0.8) {
+    log(`quick update: only ${updated} of ${total} quotes, doing the full job`);
+    return false;
+  }
+  // Newly close to a record: the saved one may be the 1-year record only.
+  const from = new Date(Date.parse(prev.date) - 360 * 86400000).toISOString().slice(0, 10);
+  let failed = 0;
+  await mapLimit(check, 8, async ([sym, price]) => {
+    const { s } = data.stocks[sym];
+    try {
+      s.rec = r4(Math.max(s.rec, await recordBefore(sym, from, s.rec, price)));
+      s.st = statusOf(s, price, s.rec);
+      if (s.st) s.exact = true;
+    } catch {
+      failed++;
+      s.st = 0; // unknown is never shown as a candidate
+    }
+    if (s.st !== 2) delete s.isNew;
+  }, 20);
+  const size = await save(data);
+  const n = Object.values(data.stocks).filter((x) => x.s.st).length;
+  log(`quick update in ${secs()}: ${updated} of ${total} prices, ${check.length} histories checked (${failed} failed), ${n} candidates (${size} KB)`);
+  return true;
+}
+
 async function main() {
   const t0 = Date.now();
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
   const map = JSON.parse(await readFile(MAP, 'utf8'));
   const zh = JSON.parse(await readFile(NAMES, 'utf8'));
   const prev = await loadPrevious();
+  const now = new Date().toISOString();
+  const mode = process.env.GITHUB_EVENT_NAME === 'push' ? 'full' : refreshMode(prev, now);
+  if (mode === 'none') return log('session over and already covered: nothing to do');
+  if (mode === 'quick' && (await quick(prev, now, secs))) return undefined;
+
   const spy = await yahooBars('SPY', '2y');
   const date = spy.at(-1).date;
-  const now = new Date().toISOString();
   const live = isIntraday(now, date);
 
   // `sectors` came with V7 and the 20- and 50-day averages with V7.3: without them the prices have to be read once more.
@@ -212,7 +247,7 @@ async function main() {
     const top = Object.keys(prev.stocks).sort((a, b) => prev.stocks[b].dv - prev.stocks[a].dv).slice(0, NEWS_TOP);
     const news = await fetchStockNews([...new Set([...cands, ...top])]);
     for (const k in prev.stocks) if (zh[k]) prev.stocks[k].zh = zh[k]; // new names show at once, not at the next session
-    if (news.length) await save({ ...prev, generatedAt: now, news });
+    if (news.length) await save({ ...prev, generatedAt: now, fullAt: now, news });
     return log(`done in ${secs()}: ${news.length} news`);
   }
 
@@ -325,15 +360,15 @@ async function main() {
       name, ...(zh[sym] ? { zh: zh[sym] } : {}), ...(ex ? { ex } : {}), ind: industry ?? null, etf: SECTOR_ETF[sector] ?? null, cap: cap == null ? null : Math.round(cap / 1e6), price: m.price,
       r1: r4(m.r1), r5: r4(m.r5), r21: r4(m.r21), r63: r4(m.r63), atr: r4(m.atr), dv: Math.round(m.dv / 1e6),
       q: { asOf: q.asOf, growth: r4(q.growth), margin: r4(q.margin), checks: q.checks, passed: q.passed, known: q.known, good: q.good },
-      // The rule: status, record close (all-time if exact, else 1 year), 20-, 50- and 200-day averages, half-year return, conditions 2 and 3.
-      s: { st: rule.status, ...(rule.isNew ? { isNew: true } : {}), rec: r4(rule.record), exact: Boolean(exact), m20: r4(rule.m20), m50: r4(rule.m50), m200: r4(rule.m200), r126: r4(rule.r126), above: rule.above, strong: rule.strong, vol: r4(vol), usable },
+      // The rule: status, whether the close before was already at a record, record close (all-time if exact, else 1 year), 20-, 50- and 200-day averages, half-year return, conditions 2 and 3.
+      s: { st: rule.status, ...(rule.isNew ? { isNew: true } : {}), ...(rule.was ? { was: true } : {}), rec: r4(rule.record), exact: Boolean(exact), m20: r4(rule.m20), m50: r4(rule.m50), m200: r4(rule.m200), r126: r4(rule.r126), above: rule.above, strong: rule.strong, vol: r4(vol), usable },
       ...(earnings[sym] ? { er: earnings[sym] } : {}),
     };
   }
 
   const done = completed(spy);
   const market = { ...marketGate(done.map((b) => b.date), spyCloses), price: spy.at(-1).raw, history: gateHistory(done.map((b) => b.date), spyCloses) };
-  const size = await save({ v: VERSION, generatedAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, weeks: blockEnds(dates.length - 1).map((i) => dates[i]), sectors, industries, stocks, news });
+  const size = await save({ v: VERSION, generatedAt: now, fullAt: now, date, live, qAt: keepStatements ? prev.qAt : now, market, bench: { r5: r4(benchM.r5), r21: r4(benchM.r21), r126: r4(returnOver(spyCloses, 126)) }, weeks: blockEnds(dates.length - 1).map((i) => dates[i]), sectors, industries, stocks, news });
   const states = Object.values(industries).reduce((o, i) => ((o[i.phase] = (o[i.phase] ?? 0) + 1), o), {});
   log(`done in ${secs()} → public/data/market.json (${size} KB)`);
   log(`  SPY ${market.up ? 'above' : 'below'} its 200-day average since ${market.since} | ${Object.keys(industries).length} industries`, states, `| ${Object.keys(stocks).length} stocks, ${cands.length} candidates, ${news.length} news`);

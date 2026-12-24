@@ -1,5 +1,5 @@
 // Snapshot job: `npm run fetch-data`
-// Runs hourly in GitHub Actions (and locally on demand). Writes public/data/snapshot.json,
+// Runs every 5 minutes during the session in GitHub Actions (and locally on demand). Writes public/data/snapshot.json,
 // which the front end loads first. Keys never reach the browser (PLAN D-018).
 //
 // Prices:  Twelve Data if TWELVEDATA_KEY is set, otherwise Yahoo Finance chart (keyless, unofficial).

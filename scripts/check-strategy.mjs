@@ -4,6 +4,7 @@ import { candidates, checklist, gapOf, groupNews, groupRows, inPhase, isInflow, 
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
 import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
 import { fillGaps } from './lib.mjs';
+import { refreshMode, withQuotes } from './quick.mjs';
 
 let failures = 0;
 const assert = (cond, msg) => {
@@ -119,6 +120,45 @@ for (const x of line(121, -0.06, 0.001)) {
   const ink = chgInk(x) === '#fff' ? 1 : lum([10, 10, 10]);
   const contrast = (Math.max(bg, ink) + 0.05) / (Math.min(bg, ink) + 0.05);
   assert(contrast > 4.3, `heatmap text at ${x} has contrast ${contrast.toFixed(2)}`);
+}
+
+// --- the 5-minute update (D-054)
+{
+  const at = (t) => `2026-12-28T${t}:00.000Z`; // a Monday; New York is 5 hours behind, so 14:30 is the open
+  const file = { date: '2026-12-28', live: true, fullAt: at('15:00') };
+  for (const [prev, now, want, why] of [
+    [null, at('15:05'), 'full', 'no earlier file'],
+    [{ ...file, fullAt: undefined }, at('15:05'), 'full', 'a file from before V7.4'],
+    [{ ...file, date: '2026-12-24' }, at('14:32'), 'full', 'a new session'],
+    [file, at('15:05'), 'quick', 'five minutes later'],
+    [file, at('15:54'), 'quick', 'still within the hour'],
+    [file, at('15:55'), 'full', 'an hour later'],
+    [{ ...file, fullAt: at('20:30') }, at('21:10'), 'quick', 'closing prices still settling'],
+    [{ ...file, fullAt: at('20:30') }, at('21:17'), 'full', 'the final numbers of the day'],
+    [{ ...file, live: false, fullAt: at('21:17') }, at('21:22'), 'none', 'final numbers are in'],
+    [{ ...file, live: false, fullAt: at('21:17') }, at('22:23'), 'full', 'news after the close'],
+    [{ date: '2026-12-24', live: true, fullAt: '2026-12-24T17:45:00.000Z' }, '2026-12-24T18:17:00.000Z', 'full', 'short day, closed at 13:00'],
+  ]) assert(refreshMode(prev, now) === want, `refresh: ${why} should be ${want}, got ${refreshMode(prev, now)}`);
+
+  const stock = (price, s, r = {}) => ({ name: 'x', price, r1: 0.1, r5: 0, r21: -0.5, r63: null, ...r, s: { st: 0, rec: 100, above: true, strong: true, usable: true, exact: true, ...s } });
+  const prev = {
+    date: '2026-12-28', live: true, generatedAt: at('15:00'), fullAt: at('15:00'), news: [1], market: { price: 700, up: false }, bench: { r5: 0, r21: 0.1, r126: 0.2 },
+    stocks: {
+      UP: stock(98, { st: 1 }), HELD: stock(98, { st: 1, was: true }), DOWN: stock(101, { st: 2, isNew: true }), NEAR: stock(90, { exact: false }),
+      WEAK: stock(90, { strong: false }), THIN: stock(90, { usable: false }), HALT: stock(50, {}), GONE: stock(50, {}),
+    },
+  };
+  const q = (price, date = '2026-12-28') => ({ price, date });
+  const { data, updated, check } = withQuotes(prev, { SPY: q(707), UP: q(100), HELD: q(100), DOWN: q(94.9), NEAR: q(96), WEAK: q(120), THIN: q(120), HALT: q(60, '2026-12-24') }, at('15:05'));
+  const s = (k) => data.stocks[k].s;
+  assert(updated === 6 && data.stocks.HALT === prev.stocks.HALT && data.stocks.GONE === prev.stocks.GONE, 'a missing quote or one from another day changes nothing');
+  assert(s('UP').st === 2 && s('UP').isNew && s('HELD').st === 2 && !s('HELD').isNew, 'reaching the record counts, and is new only if the close before was not there');
+  assert(s('DOWN').st === 0 && !s('DOWN').isNew && prev.stocks.DOWN.s.isNew, 'falling away removes the candidate, without touching the old data');
+  assert(s('WEAK').st === 0 && s('THIN').st === 0, 'the other conditions still hold');
+  assert(check.length === 1 && check[0][0] === 'NEAR' && check[0][1] === 96, 'a stock that comes close has its older history checked');
+  assert(Math.abs(data.stocks.UP.r1 - (1.1 * 100 / 98 - 1)) < 1e-6 && data.stocks.UP.r63 === null, 'returns follow the price');
+  assert(data.market.price === 707 && data.market.up === false && Math.abs(data.bench.r21 - (1.1 * 1.01 - 1)) < 1e-6 && data.bench.r126 === 0.2, 'SPY moves, its completed-day numbers do not');
+  assert(data.generatedAt === at('15:05') && data.fullAt === at('15:00') && data.news === prev.news, 'the time of the full run is kept');
 }
 
 // --- Chinese headlines

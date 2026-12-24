@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getInitialSnapshot, refreshLive, buildMockSnapshot, hasLiveKeys, loadDailySnapshot, loadMarketIntel } from '../services/dataProvider.js';
 import { analyze } from '../quant/analytics.js';
 
-const REFRESH_MS = 10 * 60 * 1000; // the page is often left open during the session; data changes hourly
+// The page is often left open during the session, and new data comes every 5 minutes (D-054). Asking every minute is
+// cheap: without new data the server answers "not modified" and sends nothing. Just under a minute, so no check is skipped.
+const REFRESH_MS = 55 * 1000;
 
 export function useMarketData() {
   const [snapshot, setSnapshot] = useState(() => getInitialSnapshot());

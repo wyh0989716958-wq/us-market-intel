@@ -103,6 +103,25 @@ export async function yahooChart(sym, range, interval = '1d') {
   return { bars: unique, bars1h: interval === '1h' ? bars : undefined, previousClose: m.previousClose, firstTrade: m.firstTradeDate ? day(m.firstTradeDate) : null };
 }
 
+/** Latest price of many symbols, 20 per request (Yahoo's limit): { SYM: { price, date } }. Symbols without an answer are left out. */
+export async function yahooQuotes(syms) {
+  const groups = Array.from({ length: Math.ceil(syms.length / 20) }, (_, i) => syms.slice(i * 20, i * 20 + 20));
+  const out = {};
+  await mapLimit(groups, 5, async (group) => {
+    try {
+      const bySym = Object.fromEntries(group.map((s) => [ySym(s), s]));
+      const j = await get(`https://query1.finance.yahoo.com/v7/finance/spark?symbols=${encodeURIComponent(Object.keys(bySym).join(','))}&range=1d&interval=1d`);
+      for (const r of j?.spark?.result ?? []) {
+        const m = r.response?.[0]?.meta;
+        if (bySym[r.symbol] && m?.regularMarketPrice > 0 && m.regularMarketTime) {
+          out[bySym[r.symbol]] = { price: m.regularMarketPrice, date: new Date((m.regularMarketTime + (m.gmtoffset ?? -18000)) * 1000).toISOString().slice(0, 10) };
+        }
+      }
+    } catch { /* these keep their last price */ }
+  });
+  return out;
+}
+
 export const yahooBars = async (sym, range) => (await yahooChart(sym, range)).bars;
 
 // ---------- RSS ----------

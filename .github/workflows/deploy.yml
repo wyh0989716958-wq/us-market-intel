@@ -1,5 +1,7 @@
 # Fetch real market data, build and deploy to GitHub Pages.
-# Runs: on push to main, by hand, hourly while the US market is open, and a few times a day for news (PLAN D-031).
+# Runs: on push to main, every 5 minutes while the US market is open, and a few times a day for news (PLAN D-031, D-054).
+# The 5-minute runs are started from outside (workflow_dispatch), because GitHub's own schedule is late or skipped too
+# often. The schedule below is the fallback. fetch-market.mjs decides itself between a price update and the full job.
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions". No API keys needed.
 # Optional: add a repo secret TWELVEDATA_KEY to use Twelve Data instead of Yahoo for prices.
 name: Data + deploy
@@ -9,9 +11,9 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Hourly through the session in both summer and winter time; the last runs fall after the 16:00 close.
+    # Through the session in both summer and winter time; the last runs fall after the 16:00 close.
     # GitHub starts scheduled runs late when it is busy, so odd minutes and a spare closing run.
-    - cron: '43 13-21 * * 1-5'
+    - cron: '13,43 13-21 * * 1-5'
     - cron: '23 22 * * 1-5'
     # Taiwan daytime and weekends: news only, prices are reused.
     - cron: '13 0,4,8,12 * * *'
@@ -21,9 +23,10 @@ permissions:
   pages: write
   id-token: write
 
+# A run is never cut off half way: the next one waits, and always builds the newest main.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:

@@ -13,7 +13,8 @@ export default function SourcePanel({ snapshot, intel, onClose }) {
   return (
     <Modal label="資料來源與設定" onClose={onClose} header={<h2 className="text-lg font-medium">資料來源與設定</h2>}>
       <div className="mb-4 divide-y divide-hair border-y border-hair">
-        <Row label="標的、族群、財報">{intel ? `真實，${when(intel.generatedAt)} 更新` : '暫無資料'}</Row>
+        <Row label="標的與股價">{intel ? `真實，${when(intel.generatedAt)} 更新` : '暫無資料'}</Row>
+        <Row label="資金流向、財報">{intel ? `真實，${when(intel.fullAt ?? intel.generatedAt)} 更新` : '暫無資料'}</Row>
         <Row label="指數與板塊行情">{LABEL[sources.prices]}，{when(snapshot.asOf)} 更新</Row>
         <Row label="新聞">{LABEL[sources.news]}</Row>
       </div>
@@ -30,7 +31,7 @@ export default function SourcePanel({ snapshot, intel, onClose }) {
       )}
 
       <div className="space-y-2 text-sm">
-        <p>美股開盤期間每小時更新一次，其他時間每天更新 4 次。排程由 GitHub 執行，有時會晚幾十分鐘到幾小時，請以上面的時間為準。</p>
+        <p>美股開盤期間，股價、標的和中文新聞每 5 分鐘更新一次，資金流向、財報和英文新聞每小時一次。其他時間每天更新 4 次。網頁開著會自動換成新資料。排程有時會晚，請以上面的時間為準。</p>
         <p>抓不到新資料時，會保留上一次的資料。資料超過 4 天沒有更新，就不列標的。</p>
         <p>最上面的行情列由 <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer" className="underline decoration-edge underline-offset-4 hover:decoration-ink">TradingView</a> 提供，會即時跳動。指數是 24 小時交易的合約報價，和收盤指數會差一點。標「D」的晚 15 分鐘。</p>
         <p className="text-mute">
