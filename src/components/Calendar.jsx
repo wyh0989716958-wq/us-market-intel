@@ -1,31 +1,25 @@
 import { useMemo, useState } from 'react';
-import { agenda, daysUntil, inDays, nextBig, nyDate, taiwanTime } from '../lib/agenda.js';
+import { agenda, dayLabel, daysUntil, inDays, monday, nextBig, nyDate, taiwanTime, twDate, weekday, weekTitle } from '../lib/agenda.js';
 import { fmtDay, nameOf } from '../lib/intel.js';
 import { PageHead, Status, Tabs } from './ui.jsx';
 import Logo from './Logo.jsx';
 
-const WEEKDAY = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
 const SESSION = { pre: '開盤前公布', post: '收盤後公布' };
-const at = (date) => new Date(`${date}T12:00:00Z`);
-const monday = (date) => { const d = at(date); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
 /** "-6K" → "-0.6 萬" */
 const amount = (v) => (v == null ? '—' : /K$/.test(v) ? `${(parseFloat(v.replace(/,/g, '')) / 10).toFixed(1)} 萬` : v);
 
 /** Releases that move the market, earnings of listed stocks, closed days: one line down the page (D-049). */
 export default function Calendar({ intel, values, onOpenStock }) {
-  const today = nyDate();
+  const today = twDate();
+  const from = nyDate(); // the US day that is still running stays on the list
   const [kind, setKind] = useState('all');
-  const all = useMemo(() => agenda(intel, values, today), [intel, values, today]);
+  const all = useMemo(() => agenda(intel, values, from), [intel, values, from]);
   const count = (t) => all.reduce((n, d) => n + d.items.filter((x) => x.type === t).length, 0);
   const days = kind === 'all' ? all : all.map((d) => ({ ...d, items: d.items.filter((x) => x.type === kind) })).filter((d) => d.items.length);
   const weeks = useMemo(() => {
-    const now = monday(today);
     const by = new Map();
     for (const d of days) by.set(monday(d.date), [...(by.get(monday(d.date)) ?? []), d]);
-    return [...by].map(([start, list]) => {
-      const n = daysUntil(start, now) / 7;
-      return { start, list, title: n === 0 ? '這週' : n === 1 ? '下週' : `${Number(start.slice(5, 7))} 月 ${Number(start.slice(8))} 日那週` };
-    });
+    return [...by].map(([start, list]) => ({ start, list, title: weekTitle(start, today) }));
   }, [days, today]);
 
   return (
@@ -67,20 +61,19 @@ function Next() {
       </div>
       <p className="num text-right max-sm:text-left">
         <span className="block text-xl font-medium">{inDays(daysUntil(e.date))}</span>
-        <span className="text-sm text-white/70">{fmtDay(e.date)} {WEEKDAY[at(e.date).getUTCDay()]}，台灣{taiwanTime(e.date, e.time)}</span>
+        <span className="text-sm text-white/70">{fmtDay(e.date)} {weekday(e.date)}，台灣{taiwanTime(e.date, e.time)}</span>
       </p>
     </section>
   );
 }
 
 function Day({ date, items, today, onOpenStock }) {
-  const n = daysUntil(date, today);
   const big = items.some((x) => x.top);
   return (
     <li id={`day-${date}`} className="group/day grid grid-cols-[56px_20px_minmax(0,1fr)] md:grid-cols-[76px_24px_minmax(0,1fr)]">
       <time dateTime={date} className="pb-5 pt-0.5">
         <span className="num block whitespace-nowrap text-lg font-medium leading-7">{fmtDay(date)}</span>
-        <span className="block whitespace-nowrap text-sm text-mute">{n < 2 ? inDays(n) : WEEKDAY[at(date).getUTCDay()]}</span>
+        <span className="block whitespace-nowrap text-sm text-mute">{dayLabel(date, today)}</span>
       </time>
       {/* The line runs through every day and stops at the last one of the week. */}
       <span aria-hidden className="relative flex justify-center">

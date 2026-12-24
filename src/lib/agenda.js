@@ -11,6 +11,9 @@ const day = (p) => `${p.year}-${p.month}-${p.day}`;
 /** The calendar day in New York. Every date on the page is a US date, because that is the trading day it belongs to. */
 export const nyDate = (now = new Date()) => day(parts(now, 'America/New_York'));
 
+/** The reader's calendar day. New York changes day at 13:00 in Taiwan (12:00 in summer), so "today" and "in N days" count from here. */
+export const twDate = (now = new Date()) => day(parts(now, 'Asia/Taipei'));
+
 /** "08:30" in New York on that date, told in Taiwan time. */
 export function taiwanTime(date, time) {
   const at = ['-05:00', '-04:00'].map((z) => new Date(`${date}T${time}:00${z}`)).find((d) => {
@@ -23,8 +26,21 @@ export function taiwanTime(date, time) {
   return `${day(p) > date ? '隔天' : ''}${word} ${h > 12 ? h - 12 : h}:${p.minute}`;
 }
 
-export const daysUntil = (date, today = nyDate()) => Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
+export const daysUntil = (date, today = twDate()) => Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
+/** For something still to come. n is -1 between midnight in Taiwan and the end of that US day: it is still today's event. */
 export const inDays = (n) => (n <= 0 ? '今天' : n === 1 ? '明天' : `${n} 天後`);
+
+const at = (date) => new Date(`${date}T12:00:00Z`);
+export const weekday = (date) => ['週日', '週一', '週二', '週三', '週四', '週五', '週六'][at(date).getUTCDay()];
+/** In a list of dates, where a US day that is already yesterday in Taiwan must not become a second "today". */
+export const dayLabel = (date, today = twDate()) => ({ 0: '今天', 1: '明天' })[daysUntil(date, today)] ?? weekday(date);
+
+export const monday = (date) => {
+  const d = at(date);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+export const weekTitle = (start, today = twDate()) => ({ 0: '這週', 7: '下週' })[daysUntil(start, monday(today))] ?? `${Number(start.slice(5, 7))} 月 ${Number(start.slice(8))} 日那週`;
 
 /** The next release that usually moves the whole market, leaving out what is already published today. */
 export const nextBig = (now = new Date()) => {

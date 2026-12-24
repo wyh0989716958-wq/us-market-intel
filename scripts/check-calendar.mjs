@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { KINDS, macroEvents } from '../src/config/events.js';
 import { holidayOn } from '../src/config/calendar.js';
-import { agenda, nextBig, nyDate, taiwanTime } from '../src/lib/agenda.js';
+import { agenda, dayLabel, daysUntil, inDays, monday, nextBig, nyDate, taiwanTime, twDate, weekTitle } from '../src/lib/agenda.js';
 import { pick } from './fetch-calendar.mjs';
 
 const all = macroEvents('2026-12-01', 430);
@@ -34,6 +34,29 @@ assert.deepEqual(days[0].items.map((x) => x.sym ?? x.kind), ['cpi', 'AAA']);
 assert.equal(days[0].items[0].values.length, 1);
 assert.equal(nextBig(new Date('2027-01-13T13:00:00Z')).kind, 'cpi'); // 08:00 in New York
 assert.equal(nextBig(new Date('2027-01-13T14:00:00Z')).kind, 'fomc'); // 09:00: CPI is out
+
+// "Today" is the reader's day in Taiwan, which starts 13 hours before New York's; the list still starts at the US day.
+const tw = (t) => new Date(`${t}:00+08:00`);
+const labels = (now) => agenda(null, {}, nyDate(now)).map((d) => [d.date, dayLabel(d.date, twDate(now))]);
+const until = (now) => inDays(daysUntil(nextBig(now).date, twDate(now)));
+let now = tw('2026-12-24T09:48');
+assert.deepEqual(labels(now).slice(0, 3), [['2026-12-23', '週三'], ['2026-12-24', '今天'], ['2026-12-25', '明天']]);
+assert.equal(until(now), '15 天後');
+now = tw('2027-01-08T08:00'); // payrolls come out this evening
+assert.equal(nextBig(now).kind, 'jobs');
+assert.equal(until(now), '今天');
+assert.equal(Object.fromEntries(labels(now))['2027-01-08'], '今天');
+now = tw('2026-12-25T00:30'); // the short session of 12/24 is still open
+assert.deepEqual(labels(now).slice(0, 2), [['2026-12-24', '週四'], ['2026-12-25', '今天']]);
+now = tw('2027-01-28T01:00'); // two hours before the Fed decision of 1/27
+assert.equal(until(now), '今天');
+for (const t of ['2026-12-24T09:48', '2026-12-25T00:30', '2027-01-08T08:00', '2027-01-08T23:00', '2027-01-28T01:00']) {
+  assert.ok(labels(tw(t)).filter(([, l]) => l === '今天').length <= 1, `${t}: more than one today`);
+}
+now = tw('2027-01-11T09:00'); // a Monday morning, still Sunday in New York
+assert.equal(weekTitle(monday('2027-01-13'), twDate(now)), '這週');
+assert.equal(weekTitle(monday('2027-01-18'), twDate(now)), '下週');
+assert.equal(weekTitle(monday('2027-01-27'), twDate(now)), '1 月 25 日那週');
 
 // Monthly and yearly rates share a name.
 const row = (eventName, previous) => ({ eventName, previous, actual: '&nbsp;', consensus: ' ' });
