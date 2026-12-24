@@ -46,7 +46,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
 
   return (
     <>
-      <PageHead title="可交易標的" sub={`${list.length} 檔，${intel.live ? '盤中' : '收盤'}資料 ${fmtDay(intel.date)}。${intel.market.up ? '大盤條件成立，可以找買點。' : '大盤偏弱，先當觀察名單，不買。'}`}>
+      <PageHead title="可交易標的" sub={`${list.length} 檔，${intel.live ? '盤中' : '收盤'}資料 ${fmtDay(intel.date)}。${intel.market.up ? '大盤條件成立，可以找買點。' : '大盤偏弱，要買最多買一半。'}`}>
         <button onClick={download} disabled={!list.length} title="下載成 TradingView 可以匯入的 .txt 檔" className={btn('primary')}>
           <Icon name="download" /> 下載清單
         </button>
@@ -86,14 +86,14 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
               <th scope="col" className="hidden w-12 py-2 sm:table-cell"><span className="sr-only">自選</span></th>
             </tr>
           </thead>
-          <Section key={`at-${group}`} title="已站上歷史新高" note={intel.live ? '盤中站上，要等 1 小時收盤確認' : null} rows={at} {...{ intel, watch, onOpenStock }} />
+          <Section key={`at-${group}`} title="已站上歷史新高" note={intel.live ? '盤中站上，要等今天收盤確認' : null} rows={at} {...{ intel, watch, onOpenStock }} />
           <Section key={`near-${group}`} title="快到新高" note="離歷史最高收盤 5% 以內" rows={near} {...{ intel, watch, onOpenStock }} />
         </table>
         </div>
       )}
 
       <div className="mt-4 max-w-[70ch] space-y-1 text-sm text-mute">
-        <p>名單條件和 TradingView 腳本相同：高於 200 日均線、半年漲得比 SPY 多、接近或站上歷史最高收盤。買進要等 1 小時收盤站上，停損看<button onClick={onShowRules} className="font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">買賣規則</button>。</p>
+        <p>名單條件和 TradingView 腳本相同：高於 200 日均線、半年漲得比 SPY 多、接近或站上歷史最高收盤。收盤創新高，隔天開盤才買，停利和停損看<button onClick={onShowRules} className="font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">買賣規則</button>。</p>
         <p>過去二十年，離新高 5% 以內的這類股票，六到八成在 20 個交易日內創了新高，但創新高不代表會賺錢。這是條件篩選，不是買賣建議。</p>
       </div>
     </>

@@ -1,5 +1,5 @@
 // Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
-import { RULE, candidate, judge, marketGate, gateHistory, stopFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
+import { RULE, candidate, judge, marketGate, gateHistory, stopFrom, halfFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
 import { candidates, checklist, gapOf, groupNews, groupRows, inPhase, isInflow, isIntraday, mergeNews, moneyStory, phaseKey, standing, tradingViewUrl } from '../src/lib/intel.js';
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
 import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
@@ -33,6 +33,7 @@ assert(fillGaps(holed, ['2026-12-22'], [], 773.915).length === 3, 'no hourly dat
 
 // --- the rule
 assert(RULE.trail === 0.25 && near(stopFrom(200), 150), 'the stop sits 25% under the highest price');
+assert(RULE.half === 0.4 && near(halfFrom(100), 140), 'half is sold 40% above the buy');
 const flat = line(250, 100, 0);
 const spyR = 0.01;
 const up = line(250, 100, 0.4); // rising every day: at a record, above its average, stronger than SPY

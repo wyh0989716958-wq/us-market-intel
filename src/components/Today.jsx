@@ -78,7 +78,7 @@ function Picks({ intel, watch, onOpenStock, onTab }) {
         <h2 id="picks-title" className="text-xl font-medium">{up ? '可以考慮進場的標的' : '可以考慮的標的'}</h2>
         <button onClick={() => onTab('cands')} className={`${btn('quiet', true)} -mr-4`}>看全部 {pool.length} 檔</button>
       </div>
-      <p className="mt-2 text-mute">{up ? '大盤條件成立。等 1 小時收盤站上歷史新高，再照腳本買。' : '大盤還沒站回均線，先放進觀察，現在都還不能買。'}</p>
+      <p className="mt-2 text-mute">{up ? '大盤條件成立。收盤創歷史新高的，隔天開盤照腳本買。' : '大盤還沒站回均線。收盤創歷史新高的，要買最多買一半。'}</p>
       <Tabs minor label="篩選標的" value={kind.k} onChange={setFilter} options={kinds.map((x) => [x.k, `${x.label} ${x.n}`])} className="-ml-1 mb-1 mt-3 flex-wrap [&>button]:px-3.5" />
       {list.length ? (
         <ul>

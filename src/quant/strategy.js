@@ -1,13 +1,14 @@
 // V5: the trading rule as data (PLAN D-028). Pure functions, tested by `npm run check`.
 //
-// Buy needs all four (values of the last completed day):
-//   1. a 1-hour close at or above the highest daily close in the stock's history
+// Buy at the next open after a day on which all of these hold:
+//   1. the daily close is at or above the highest daily close in the stock's history
 //   2. the stock closed above its 200-day average
 //   3. it gained more than SPY over 126 trading days (about half a year)
-//   4. SPY closed above its own 200-day average
-// Sell: when the price falls 25% from the highest price since the buy. That stop only ever moves up.
-// The site checks 2–4 exactly and tells how far 1 is. The 1-hour confirmation and the real stop of a
-// position (it needs the highest price since that buy) belong to the TradingView script. Prices are split-adjusted but not dividend-adjusted, as on TradingView.
+//   4. SPY closed above its own 200-day average (if not: at most half the usual size, D-051)
+// Sell: half when the price is 40% above the buy (D-051), the rest when it falls 25% from the highest price
+// since the buy. That stop only ever moves up.
+// The site checks 2–4 exactly and tells how far 1 is. The real stop of a position (it needs the highest
+// price since that buy) belongs to the TradingView script. Prices are split-adjusted but not dividend-adjusted, as on TradingView.
 
 export const RULE = {
   near: 0.05, // "close to a record": 6 to 8 out of 10 such stocks made one within 20 trading days (D-029)
@@ -15,10 +16,13 @@ export const RULE = {
   minTurnover: 2e7, // median 50-day turnover in USD, as in the tests
   minAgeDays: 365, // needs a year of history
   trail: 0.25, // sell when the price falls this far from the highest price since the buy
+  half: 0.4, // sell half when the price is this far above the buy (D-051)
 };
 
 /** Stop for a position whose highest price since the buy is `high` (D-040). */
 export const stopFrom = (high) => high * (1 - RULE.trail);
+/** Price at which half is sold for a position bought at `buy` (D-051). */
+export const halfFrom = (buy) => buy * (1 + RULE.half);
 
 const max = (a) => a.reduce((m, x) => (x > m ? x : m), -Infinity);
 

@@ -1,7 +1,7 @@
 import { CHECKS, checklist, fmtDay, fmtGrowth, fmtMoney, movesEnough, nameOf, phaseInfo, tradingViewUrl } from '../lib/intel.js';
 import { fmtNum } from '../lib/format.js';
 import { btn, Modal, Pct, Row, Status, WatchButton } from './ui.jsx';
-import { stopFrom } from '../quant/strategy.js';
+import { halfFrom, stopFrom } from '../quant/strategy.js';
 import NewsList from './NewsList.jsx';
 import Icon from './Icon.jsx';
 import Logo from './Logo.jsx';
@@ -64,12 +64,13 @@ export default function StockDrawer({ sym, intel, news, watch, onOpenGroup, onCl
         <p className="mb-6 mt-2 text-sm text-mute">
           {!s.s.usable
             ? '這檔上市不到一年或成交太少，不適用這套策略。'
-            : `${passed === 4 ? '四項都成立。等 1 小時收盤站上才買，停損看腳本。' : '還有 ' + (4 - passed) + ' 項不成立，先不買。'}${movesEnough(s) ? '' : '這檔日波動偏小，所以不在預設名單裡。'}`}
+            : `${passed === 4 ? '四項都成立。收盤確認後，隔天開盤買。' : passed === 3 && !intel.market.up ? '只有大盤不成立。收盤確認後，隔天開盤要買最多買一半。' : '還有 ' + (4 - passed) + ' 項不成立，先不買。'}${movesEnough(s) ? '' : '這檔日波動偏小，所以不在預設名單裡。'}`}
         </p>
 
         <H>買進前先知道</H>
         <div className="mb-6 divide-y divide-hair border-y border-hair">
           <Row label="用現價買，停損價會在"><span className="num font-medium">{fmtNum(stopFrom(s.price))}</span></Row>
+          <Row label="漲到這裡先賣一半"><span className="num font-medium">{fmtNum(halfFrom(s.price))}</span></Row>
           <Row label="族群">{ind ? <><button onClick={() => onOpenGroup(s.ind)} className="underline decoration-edge underline-offset-4 hover:decoration-ink">{ind.name}</button>　<Status color={phaseInfo(ind).color} className="text-sm text-mute">{phaseInfo(ind).label}</Status></> : '未分類'}</Row>
           <Row label="財報日">{s.er ? <span>{fmtDay(s.er.d)}{s.er.t ? ` ${SESSION[s.er.t]}` : ''}（預計）</span> : '兩週內沒有'}</Row>
           <Row label="每天平均波動"><span className="num">{s.s.vol == null ? '—' : `${(s.s.vol * 100).toFixed(1)}%`}</span></Row>

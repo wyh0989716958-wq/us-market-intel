@@ -22,9 +22,9 @@ export default function MarketGate({ intel, onTab }) {
           <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface" style={{ background: m.up ? '#1a9e4b' : '#c98a00' }} />
         </span>
         <div className="min-w-0">
-          <h2 className="text-xl font-medium">{m.up ? '可以找買點' : '先觀察，不買'}</h2>
+          <h2 className="text-xl font-medium">{m.up ? '可以找買點' : '大盤偏弱，最多買一半'}</h2>
           <p className="mt-0.5 text-sm text-mute">
-            {m.up ? `大盤${since}收在 200 日均線上。四項條件都成立的股票，才照腳本買。` : `大盤${since}收在 200 日均線下，SPY 收盤站回 ${fmtNum(m.m200)} 以上才能買。`}
+            {m.up ? `大盤${since}收在 200 日均線上。條件都成立的股票，照腳本買。` : `大盤${since}收在 200 日均線下，SPY 收盤站回 ${fmtNum(m.m200)} 以上才買正常的量。`}
             <a href="#more" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onTab('more'); }} className="ml-1 whitespace-nowrap text-ink underline decoration-edge underline-offset-4 hover:decoration-ink">看走勢</a>
           </p>
         </div>
