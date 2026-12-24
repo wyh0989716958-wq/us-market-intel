@@ -63,10 +63,10 @@ function Rows({ phase, title, rows, most, onOpenStock, onOpenGroup }) {
                 {most > 0 && <span className="mt-1 block h-1 rounded-full" style={{ width: `${Math.max(3, (r.f20 / most) * 100)}%`, background: PHASES[phase].color }} aria-hidden />}
               </button>
               <span className="-mr-2 flex items-center justify-end">
-                {picks.slice(0, 3).map((x, i) => <Pick key={x.sym} x={x} onOpen={onOpenStock} className={i === 2 ? 'max-sm:hidden' : ''} />)}
+                {picks.slice(0, 3).map((x, i) => <Pick key={x.sym} x={x} onOpen={onOpenStock} className={i === 2 ? 'max-sm:hidden lg:max-nav:hidden' : ''} />)}
                 {picks.length > 2 && (
-                  <button onClick={() => onOpenGroup(r.key)} aria-label={`看${r.name}的全部標的`} className={`num min-h-9 rounded-full px-2 text-sm text-mute transition-colors hover:bg-sec2 hover:text-ink ${picks.length > 3 ? '' : 'sm:hidden'}`}>
-                    <span className="sm:hidden">+{picks.length - 2}</span><span className="max-sm:hidden">+{picks.length - 3}</span>
+                  <button onClick={() => onOpenGroup(r.key)} aria-label={`看${r.name}的全部標的`} className={`num min-h-9 rounded-full px-2 text-sm text-mute transition-colors hover:bg-sec2 hover:text-ink ${picks.length > 3 ? '' : 'sm:hidden lg:max-nav:inline-block'}`}>
+                    <span className="sm:hidden lg:max-nav:inline">+{picks.length - 2}</span><span className="max-sm:hidden lg:max-nav:hidden">+{picks.length - 3}</span>
                   </button>
                 )}
                 {!picks.length && <span className="px-2 text-sm text-mute">還沒有接近的</span>}

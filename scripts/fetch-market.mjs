@@ -211,6 +211,7 @@ async function main() {
     const cands = Object.keys(prev.stocks).filter((k) => prev.stocks[k].s.st);
     const top = Object.keys(prev.stocks).sort((a, b) => prev.stocks[b].dv - prev.stocks[a].dv).slice(0, NEWS_TOP);
     const news = await fetchStockNews([...new Set([...cands, ...top])]);
+    for (const k in prev.stocks) if (zh[k]) prev.stocks[k].zh = zh[k]; // new names show at once, not at the next session
     if (news.length) await save({ ...prev, generatedAt: now, news });
     return log(`done in ${secs()}: ${news.length} news`);
   }
