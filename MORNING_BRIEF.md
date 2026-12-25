@@ -3,7 +3,7 @@
 > 2026-12-25
 > **一句話：打開就看到資金現在流到哪些族群，以及有哪些標的可以考慮。**
 
-線上網站：https://wyh0989716958-wq.github.io/us-market-intel/
+線上網站：https://yh-desk.github.io/us-market-intel/
 
 ## 1. V7 做了什麼
 
