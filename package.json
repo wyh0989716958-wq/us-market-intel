@@ -1,13 +1,13 @@
 {
   "name": "us-market-intel",
   "private": true,
-  "version": "7.4.0",
+  "version": "7.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "node scripts/check-quant.mjs && node scripts/check-radar.mjs && node scripts/check-strategy.mjs && node scripts/check-calendar.mjs",
+    "check": "node scripts/check-quant.mjs && node scripts/check-radar.mjs && node scripts/check-strategy.mjs && node scripts/check-calendar.mjs && node scripts/check-timer.mjs",
     "fetch-data": "node scripts/fetch-data.mjs && node scripts/fetch-market.mjs && node scripts/fetch-calendar.mjs"
   },
   "dependencies": {

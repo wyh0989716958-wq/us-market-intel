@@ -1,0 +1,31 @@
+# Starts the timer after a push, and again if it ever stops (a GitHub outage, for example). See timer.yml.
+name: Timer check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '7 * * * *'
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: timer-check
+  cancel-in-progress: false
+
+jobs:
+  revive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            src/config
+      - run: node scripts/timer.mjs revive
+        env:
+          GH_TOKEN: ${{ github.token }}

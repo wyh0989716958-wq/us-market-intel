@@ -1,0 +1,40 @@
+# Keeps the 5-minute updates going without anyone's computer (PLAN D-055).
+# A run waits on its environment's wait timer, which uses no runner, then queues the next run and starts deploy.yml if due.
+# One-time setup: environments timer-4, timer-30 and timer-240 with wait timers of 4, 30 and 240 minutes.
+# To stop: disable this workflow and "Timer check" on the Actions page.
+name: Timer
+
+on:
+  workflow_dispatch:
+    inputs:
+      wait:
+        type: choice
+        default: timer-4
+        options: [timer-4, timer-30, timer-240]
+
+permissions:
+  actions: write
+  contents: read
+
+# One waiting run at a time, plus the next one queued behind it.
+concurrency:
+  group: timer
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: ${{ inputs.wait }}
+      deployment: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            src/config
+      - run: node scripts/timer.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAIT: ${{ inputs.wait }}

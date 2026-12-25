@@ -1,6 +1,6 @@
 # Fetch real market data, build and deploy to GitHub Pages.
 # Runs: on push to main, every 5 minutes while the US market is open, and a few times a day for news (PLAN D-031, D-054).
-# The 5-minute runs are started from outside (workflow_dispatch), because GitHub's own schedule is late or skipped too
+# The 5-minute runs are started by timer.yml (workflow_dispatch), because GitHub's own schedule is late or skipped too
 # often. The schedule below is the fallback. fetch-market.mjs decides itself between a price update and the full job.
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions". No API keys needed.
 # Optional: add a repo secret TWELVEDATA_KEY to use Twelve Data instead of Yahoo for prices.
