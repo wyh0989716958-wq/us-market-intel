@@ -52,8 +52,18 @@ export const THEMES = [
   { ticker: 'URA', name: '核能 / 鈾', en: 'Uranium & Nuclear', color: '#557d0b', beta: 1.3, vol: 2.3, cyc: 2.9 },
 ];
 
+// Broad funds that only the ETF list shows, next to the sectors and themes (D-057). No bonds, currencies or leveraged funds.
+export const BROAD = [
+  { ticker: 'QQQ', name: '納斯達克 100' },
+  { ticker: 'SPY', name: '標普 500' },
+  { ticker: 'SPMO', name: '標普 500 強勢股' },
+  { ticker: 'IWM', name: '小型股' },
+  { ticker: 'GLD', name: '黃金' },
+];
+
 export const ALL_GROUPS = [...SECTORS, ...THEMES];
-export const ALL_TICKERS = [...new Set([BENCHMARK, ...INDICES.map((i) => i.ticker), ...ALL_GROUPS.map((g) => g.ticker)])];
+export const ETFS = [...BROAD, ...ALL_GROUPS];
+export const ALL_TICKERS = [...new Set([BENCHMARK, ...INDICES.map((i) => i.ticker), ...ETFS.map((g) => g.ticker)])];
 
 export const groupByTicker = Object.fromEntries(ALL_GROUPS.map((g) => [g.ticker, g]));
 

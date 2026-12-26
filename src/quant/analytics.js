@@ -1,7 +1,8 @@
 // Turns raw series into everything the UI needs: rankings, RRG trails, insights.
 // Money flow is not here: it comes from all stocks (radar.js), so the site gives one answer to "where is the money" (V7, D-045).
 
-import { ALL_GROUPS, BENCHMARK, INDICES } from '../config/universe.js';
+import { ALL_GROUPS, BENCHMARK, BROAD, ETFS, INDICES } from '../config/universe.js';
+import { rankEtfs } from './etf.js';
 import { computeRRG, quadrantOf, periodReturn, PERIODS, QUADRANTS } from './indicators.js';
 
 const STEP = 5; // one RRG trail point per trading week
@@ -12,7 +13,7 @@ export function analyze(series) {
   const benchCloses = bench.map((b) => b.close);
   const dates = bench.map((b) => b.date);
 
-  const groups = ALL_GROUPS.filter((g) => series[g.ticker]?.length === bench.length).map((g) => {
+  const detail = (list) => list.filter((g) => series[g.ticker]?.length === bench.length).map((g) => {
     const bars = series[g.ticker];
     const rrg = computeRRG(bars.map((b) => b.close), benchCloses, dates);
     const valid = rrg.filter((p) => p.ratio != null && p.momentum != null);
@@ -25,7 +26,7 @@ export function analyze(series) {
     const n = bars.length;
     return {
       ...g,
-      kind: g.members ? 'sector' : 'theme',
+      kind: g.members ? 'sector' : g.color ? 'theme' : 'broad',
       price: bars[n - 1].close,
       returns,
       trail: weekly,
@@ -41,6 +42,9 @@ export function analyze(series) {
     };
   });
 
+  const groups = detail(ALL_GROUPS);
+  const broad = detail(BROAD); // only for the detail panel; the rotation charts compare sectors and themes
+
   const indices = INDICES.filter((i) => series[i.ticker]).map((i) => {
     const bars = series[i.ticker];
     const n = bars.length;
@@ -48,7 +52,7 @@ export function analyze(series) {
   });
 
   const benchReturns = Object.fromEntries(PERIODS.map((p) => [p.key, periodReturn(bench, p)]));
-  return { groups, indices, benchReturns, asOfDate: dates[dates.length - 1], insights: buildInsights(groups) };
+  return { groups, broad, etfs: rankEtfs(ETFS, series), indices, benchReturns, asOfDate: dates[dates.length - 1], insights: buildInsights(groups) };
 }
 
 function fmtPct(x) {

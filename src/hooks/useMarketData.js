@@ -90,7 +90,7 @@ export function useMarketData() {
     try {
       return { ...analyze(snapshot.series), error: null };
     } catch (e) {
-      return { groups: [], indices: [], insights: [], benchReturns: {}, error: e.message };
+      return { groups: [], broad: [], etfs: { strong: [], rest: [] }, indices: [], insights: [], benchReturns: {}, error: e.message };
     }
   }, [snapshot.series]);
 

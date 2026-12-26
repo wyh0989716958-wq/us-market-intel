@@ -14,7 +14,7 @@ const SORTS = {
 };
 
 /** Every US stock that fits the trading rule, at a record or within 5% of one (D-028, D-029). */
-export default function Candidates({ intel, watch, group, onGroupChange, onOpenStock, onShowGroups, onShowRules, onToast }) {
+export default function Candidates({ intel, watch, group, views, onGroupChange, onOpenStock, onShowGroups, onShowRules, onToast }) {
   const [flow, setFlow] = useState(false);
   const [good, setGood] = useState(false);
   const [calm, setCalm] = useState(false);
@@ -51,6 +51,7 @@ export default function Candidates({ intel, watch, group, onGroupChange, onOpenS
           <Icon name="download" /> 下載清單
         </button>
       </PageHead>
+      {views}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="-ml-0.5 flex min-w-0 max-w-full items-center">
           <Tabs label="族群" value={group ?? ''} onChange={(v) => onGroupChange(v || null)} options={[['', '全部族群'], ...groups.top.map(([k, n]) => [k, `${intel.industries[k].name} ${n}`])]} className="min-w-0" />

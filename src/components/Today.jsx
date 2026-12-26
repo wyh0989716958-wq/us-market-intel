@@ -11,7 +11,7 @@ import MoneyCard from './MoneyCard.jsx';
 const SHOW = 9;
 
 /** Home, top to bottom: may I buy, where the money is, which stocks to consider. Charts, news and dates have their own pages (V7, D-043, D-050). */
-export default function Today({ intel, watch, updated, onOpenStock, onOpenGroup, onTab, onSearch }) {
+export default function Today({ intel, watch, updated, etfs, onOpenStock, onOpenGroup, onTab, onSearch }) {
   const now = new Date();
   const title = now.toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'long' }).replace(/^(\d+)月(\d+)日\s*(.+)$/, '$1 月 $2 日，$3');
   return (
@@ -28,7 +28,7 @@ export default function Today({ intel, watch, updated, onOpenStock, onOpenGroup,
             <MarketGate intel={intel} onTab={onTab} />
             <NextRelease onTab={onTab} />
           </div>
-          <Picks {...{ intel, watch, onOpenStock, onTab }} />
+          <Picks {...{ intel, watch, etfs, onOpenStock, onTab }} />
           <MoneyCard {...{ intel, watch, onOpenStock, onOpenGroup, onTab }} />
         </div>
       ) : (
@@ -54,7 +54,7 @@ function NextRelease({ onTab }) {
   );
 }
 
-function Picks({ intel, watch, onOpenStock, onTab }) {
+function Picks({ intel, watch, etfs, onOpenStock, onTab }) {
   const [filter, setFilter] = useState('all');
   const pool = useMemo(
     () => candidates(intel).sort((a, b) => (b.s.isNew ? 1 : 0) - (a.s.isNew ? 1 : 0) || b.s.st - a.s.st || a.gap - b.gap || b.dv - a.dv),
@@ -107,6 +107,12 @@ function Picks({ intel, watch, onOpenStock, onTab }) {
         </ul>
       ) : (
         <p className="py-10 text-center text-mute">今天沒有股票符合策略條件。</p>
+      )}
+      {etfs?.length > 0 && (
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-hair pt-3">
+          <p className="min-w-0 text-sm text-mute">目前比較強的 ETF：{etfs.slice(0, 3).map((e) => `${e.name} ${e.ticker}`).join('、')}</p>
+          <button onClick={() => onTab('etf')} className={`${btn('quiet', true)} -mr-4`}>看 ETF</button>
+        </div>
       )}
     </section>
   );

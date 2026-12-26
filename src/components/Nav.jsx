@@ -36,6 +36,9 @@ function NavLink({ to, onTab, on, className, children }) {
   );
 }
 
+// The ETF list is the second view of the candidates page (D-057).
+const isOn = (tab, key) => tab === key || (key === 'cands' && tab === 'etf');
+
 const PHONE = ['today', 'groups', 'cands', 'news'];
 
 /** Left menu from 768px (icons with short names) and in full from 1240px. */
@@ -48,7 +51,7 @@ export function SideNav({ tab, onTab, counts, updated, onOpenSource, onRefresh, 
           <div key={i} className="border-hair not-first:mt-2 not-first:border-t not-first:pt-2 nav:not-first:mt-0 nav:not-first:border-0 nav:not-first:pt-3.5">
             {g.title && <h2 className="mb-0.5 hidden px-3 text-xs text-mute nav:block">{g.title}</h2>}
             {g.items.map((t) => {
-              const on = tab === t.key;
+              const on = isOn(tab, t.key);
               const n = counts[t.key];
               return (
                 <NavLink
@@ -103,11 +106,11 @@ export function PhoneBar({ tab, onTab, onMore }) {
   return (
     <nav aria-label="主選單" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-hair bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden">
       {PHONE.map((k) => ITEMS.find((t) => t.key === k)).map((t) => (
-        <NavLink key={t.key} to={t.key} onTab={onTab} on={tab === t.key} className={cls(tab === t.key)}>
+        <NavLink key={t.key} to={t.key} onTab={onTab} on={isOn(tab, t.key)} className={cls(isOn(tab, t.key))}>
           <Icon name={t.icon} className="h-5 w-5" filled={false} />{t.short}
         </NavLink>
       ))}
-      <button onClick={onMore} aria-haspopup="dialog" className={cls(!PHONE.includes(tab))}><Icon name="menu" className="h-5 w-5" />更多</button>
+      <button onClick={onMore} aria-haspopup="dialog" className={cls(!PHONE.some((k) => isOn(tab, k)))}><Icon name="menu" className="h-5 w-5" />更多</button>
     </nav>
   );
 }
@@ -119,7 +122,7 @@ export function MoreSheet({ tab, onTab, onOpenSource, updated, onClose }) {
     <Modal label="更多" place="side" onClose={onClose} header={<h2 className="font-medium">更多</h2>}>
       <div className="-mx-3 -mt-2">
         {ITEMS.filter((t) => !PHONE.includes(t.key)).map((t) => (
-          <NavLink key={t.key} to={t.key} onTab={onTab} on={tab === t.key} className={`${row} ${tab === t.key ? 'bg-sec2 font-medium' : ''}`}>
+          <NavLink key={t.key} to={t.key} onTab={onTab} on={isOn(tab, t.key)} className={`${row} ${isOn(tab, t.key) ? 'bg-sec2 font-medium' : ''}`}>
             <Icon name={t.icon} className="h-5 w-5 text-mute" />{t.label}
           </NavLink>
         ))}

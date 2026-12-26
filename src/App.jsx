@@ -7,6 +7,7 @@ import { candidates, isIntraday, mergeNews } from './lib/intel.js';
 import { MoreSheet, PhoneBar, PhoneTop, SideNav } from './components/Nav.jsx';
 import Today from './components/Today.jsx';
 import Candidates from './components/Candidates.jsx';
+import Etfs from './components/Etfs.jsx';
 import Groups from './components/Groups.jsx';
 import Rules from './components/Rules.jsx';
 import NewsFeed from './components/NewsFeed.jsx';
@@ -23,10 +24,10 @@ import GateChart from './components/GateChart.jsx';
 import Ticker from './components/Ticker.jsx';
 import Calendar from './components/Calendar.jsx';
 import { useCalendar } from './hooks/useCalendar.js';
-import { Block, PageHead } from './components/ui.jsx';
+import { Block, PageHead, Tabs } from './components/ui.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 
-const NAMES = { today: '今天', groups: '資金流向', cands: '可交易標的', rules: '買賣規則', news: '新聞時事', calendar: '行事曆', more: '大盤與板塊', watch: '自選股' };
+const NAMES = { today: '今天', groups: '資金流向', cands: '可交易標的', etf: 'ETF 強弱', rules: '買賣規則', news: '新聞時事', calendar: '行事曆', more: '大盤與板塊', watch: '自選股' };
 
 const TOAST = {
   snapshot: (d) => `已載入最近一次自動更新的資料（資料日 ${d}）`,
@@ -108,7 +109,7 @@ function Dashboard() {
     goTab('news');
   }, [goTab]);
 
-  const openFund = analysis.groups.find((g) => g.ticker === open);
+  const openFund = analysis.groups.find((g) => g.ticker === open) ?? analysis.broad.find((g) => g.ticker === open);
   const counts = useMemo(() => ({ cands: intel ? candidates(intel).filter((c) => c.s.isNew).length : 0 }), [intel]);
 
   if (!ready) {
@@ -118,6 +119,7 @@ function Dashboard() {
   }
 
   const mock = snapshot.sources.prices === 'mock';
+  const views = <Tabs label="標的種類" value={tab} onChange={goTab} options={[['cands', `個股${intel ? ` ${candidates(intel).length}` : ''}`], ['etf', `ETF${mock ? '' : ` ${analysis.etfs.strong.length}`}`]]} className="-ml-0.5 mb-4" />;
   const intraday = !mock && isIntraday(snapshot.asOf, analysis.asOfDate);
   const time = new Date(snapshot.asOf).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   const updated = mock ? '目前是模擬資料' : `${intraday ? '盤中' : '收盤'}行情，${time} 更新`;
@@ -141,8 +143,9 @@ function Dashboard() {
             <p className="card mt-8 p-6 text-bad">資料計算失敗：{analysis.error}</p>
           ) : (
             <ErrorBoundary key={tab} name={NAMES[tab]}>
-              {tab === 'today' && <Today {...{ intel, watch, updated }} onOpenStock={openPanel} onOpenGroup={openGroup} onTab={goTab} onSearch={() => setDialog('search')} />}
-              {tab === 'cands' && (intel ? <Candidates {...{ intel, watch, group }} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onShowRules={() => goTab('rules')} onToast={notify} /> : <NoMarketData title={NAMES.cands} />)}
+              {tab === 'today' && <Today {...{ intel, watch, updated }} etfs={mock ? null : analysis.etfs.strong} onOpenStock={openPanel} onOpenGroup={openGroup} onTab={goTab} onSearch={() => setDialog('search')} />}
+              {tab === 'cands' && (intel ? <Candidates {...{ intel, watch, group, views }} onGroupChange={setGroup} onOpenStock={openPanel} onShowGroups={() => goTab('groups')} onShowRules={() => goTab('rules')} onToast={notify} /> : <NoMarketData title={NAMES.cands} />)}
+              {tab === 'etf' && (mock ? <NoMarketData title={NAMES.cands} /> : <Etfs etfs={analysis.etfs} date={analysis.asOfDate} {...{ intraday, views }} onSelect={openPanel} />)}
               {tab === 'groups' && (intel ? <Groups key={focus?.at} {...{ intel, watch, news }} focus={focus?.key} onOpenStock={openPanel} onShowCandidates={(key) => { setGroup(key); goTab('cands'); }} /> : <NoMarketData title={NAMES.groups} />)}
               {tab === 'rules' && <Rules intel={intel} />}
               {tab === 'news' && (

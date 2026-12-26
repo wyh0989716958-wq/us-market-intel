@@ -2,7 +2,7 @@
 // back to the same place, and the back button closes a panel or returns to the page before.
 import { useCallback, useEffect, useState } from 'react';
 
-const TABS = ['today', 'cands', 'groups', 'rules', 'news', 'calendar', 'more', 'watch'];
+const TABS = ['today', 'cands', 'etf', 'groups', 'rules', 'news', 'calendar', 'more', 'watch'];
 const read = () => {
   const [tab, open] = window.location.hash.slice(1).split('/');
   return { tab: TABS.includes(tab) ? tab : 'today', open: /^[A-Z][A-Z.]{0,7}$/.test(open ?? '') ? open : null };

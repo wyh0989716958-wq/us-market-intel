@@ -1,6 +1,8 @@
 // Checks for the V5 trading rule and the Chinese news classifier, on made-up data with a known answer.
 import { RULE, candidate, judge, marketGate, gateHistory, shouldSwitch, stopFrom, halfFrom, atrShare, medianTurnover, hasBreak, returnOver, smaLast } from '../src/quant/strategy.js';
 import { candidates, checklist, gapOf, groupNews, groupRows, inPhase, isInflow, isIntraday, mergeNews, moneyStory, phaseKey, standing, tradingViewUrl } from '../src/lib/intel.js';
+import { rankEtfs } from '../src/quant/etf.js';
+import { ETFS } from '../src/config/universe.js';
 import { classifyZh, isNews } from '../src/services/newsClassify.js';
 import { fmtPct, chgColor, chgInk, marketStatus } from '../src/lib/format.js';
 import { fillGaps } from './lib.mjs';
@@ -20,6 +22,18 @@ const line = (n, from, step) => Array.from({ length: n }, (_, i) => from + i * s
 assert(near(smaLast([1, 2, 3, 4], 2), 3.5) && smaLast([1], 2) === null, 'moving average');
 assert(near(returnOver(line(200, 100, 1), 126), 299 / 173 - 1), '126-day return counts 126 bars back');
 assert(returnOver(line(126, 100, 1), 126) === null, 'too little history gives no return');
+
+// --- ETF list (D-057)
+const closes = (a) => a.map((close) => ({ close }));
+const etf = rankEtfs([{ ticker: 'UP' }, { ticker: 'FAST' }, { ticker: 'DOWN' }, { ticker: 'DIP' }, { ticker: 'NEW' }, { ticker: 'GONE' }], {
+  UP: closes(line(300, 100, 1)), FAST: closes(line(300, 100, 3)), DOWN: closes(line(300, 500, -1)),
+  DIP: closes([...line(299, 100, 1), 150]), NEW: closes(line(150, 100, 1)),
+});
+assert(etf.strong.map((r) => r.ticker).join() === 'FAST,UP', 'strong ETFs are above the average and up, best half-year first');
+assert(etf.rest.map((r) => r.ticker).join() === 'DOWN,DIP' || etf.rest.map((r) => r.ticker).join() === 'DIP,DOWN', 'falling or below-average ETFs go to the second list');
+assert(near(etf.strong[1].r126, 399 / 273 - 1) && near(etf.strong[1].r63, 399 / 336 - 1), 'half-year and quarter gains');
+assert(near(etf.strong[1].toM200, 399 / 299.5 - 1) && etf.strong[1].offHigh === 0, 'distance to the 200-day average and the 1-year high');
+assert(new Set(ETFS.map((e) => e.ticker)).size === ETFS.length && ETFS.every((e) => e.name), 'every ETF is listed once, with a name');
 
 // --- a day Yahoo left empty (QA-6 T-01)
 const day = (date, raw) => ({ date, raw, close: raw, high: raw + 1, low: raw - 1, volume: 10 });

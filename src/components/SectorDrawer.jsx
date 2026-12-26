@@ -8,6 +8,7 @@ import { btn, Modal, Pct, Row, Status } from './ui.jsx';
 export default function SectorDrawer({ group, stocks, news, benchReturns, onClose, onFilterNews, onOpenStock }) {
   const { tone } = useSettings();
   const q = QUADRANTS[group.quadrant];
+  const rotates = group.kind !== 'broad'; // broad funds are not in the rotation chart (D-057)
   const members = (group.members ?? []).map(([sym, name, w]) => ({ sym, name, w, ...stocks[sym] })).sort((a, b) => b.chg1d - a.chg1d);
   const related = news.filter((n) => n.sectors.includes(group.ticker)).slice(0, 6);
   const path = group.quadHistory.map((h) => h.q).filter((x, i, a) => x !== a[i - 1]);
@@ -23,7 +24,7 @@ export default function SectorDrawer({ group, stocks, news, benchReturns, onClos
           <div className="mt-1 flex flex-wrap items-baseline gap-x-3">
             <span className="num text-lg font-medium">{fmtNum(group.price)}</span>
             <Pct value={group.returns['1D']} />
-            <Status color={q.color} className="text-sm text-mute">{q.label}</Status>
+            {rotates && <Status color={q.color} className="text-sm text-mute">{q.label}</Status>}
           </div>
         </>
       }
@@ -52,12 +53,12 @@ export default function SectorDrawer({ group, stocks, news, benchReturns, onClos
         </tbody>
       </table>
 
-      <H>輪動位置</H>
+      {rotates && <><H>輪動位置</H>
       <div className="mb-6 divide-y divide-hair border-y border-hair">
         <Row label="近 12 週走過">{path.map((k, i) => <span key={i}>{i > 0 && ' → '}{QUADRANTS[k].label}</span>)}</Row>
         <Row label="相對強弱（100 = 和 SPY 一樣）"><span className="num">{group.ratio.toFixed(2)}</span></Row>
         <Row label="動能（100 = 持平）"><span className="num">{group.momentum.toFixed(2)}</span></Row>
-      </div>
+      </div></>}
 
       {members.length > 0 && (
         <>
@@ -79,7 +80,7 @@ export default function SectorDrawer({ group, stocks, news, benchReturns, onClos
 
       <div className="flex items-center justify-between">
         <H>相關新聞</H>
-        <button onClick={() => onFilterNews(group.ticker)} className={`${btn('quiet', true)} -mr-4`}>在新聞欄篩選</button>
+        {rotates && <button onClick={() => onFilterNews(group.ticker)} className={`${btn('quiet', true)} -mr-4`}>在新聞欄篩選</button>}
       </div>
       {related.length ? (
         <ul className="divide-y divide-hair border-y border-hair">
